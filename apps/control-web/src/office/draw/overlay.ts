@@ -45,7 +45,7 @@ export function drawFace(p: Pen, bot: Bot, state: RobotState, t: number) {
   }
 }
 
-/** The worker's small AI badge, on its shoulder: a chip for this device or a cloud for Gemini in the cloud, where its task's last recorded call ran. The desk mark and the office summary carry the same fact in words. */
+/** The worker's small AI badge, on its shoulder: a chip for this device or a cloud for a cloud model, where its task's last recorded call ran. The desk mark and the office summary carry the same fact in words. */
 export function drawBadge(p: Pen, bot: Bot, ai: NonNullable<OfficeAgent['ai']>) {
   const x = Math.round(bot.x) + 4;
   const y = bot.headY + 8;

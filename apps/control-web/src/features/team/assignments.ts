@@ -88,7 +88,7 @@ export function buildAssignments(snapshot: ProjectViewSnapshot): AssignmentsMode
     return { scope: 'role', key: role, label: role, current: selectionOf(entry), revision: entry?.revision ?? 0, fallback: inherited ? `Using the project default: ${modelLabel(snapshot, inherited)}` : 'No model is assigned, and this project has no default', inherited, pinned: null, state: entry ? entry.state ?? 'unknown' : null, waitingOn: entry?.waitingOn ?? [] };
   });
   const codingWorkersNote = integrationsOff(snapshot)
-    ? `Claude Code: ${CODING_WORKERS_OFF_LABEL}. Every AI step runs in the browser through Firebase AI Logic, and an accepted change is applied with no model. These assignments take effect only if Claude Code workers are turned on.`
+    ? `Claude Code: ${CODING_WORKERS_OFF_LABEL}. No AI provider is connected, and an accepted change is applied with no model. These assignments take effect only if Claude Code workers are turned on.`
     : null;
   return { projectId: snapshot.meta.projectId, available, statusText, providers, roles, codingWorkersNote };
 }

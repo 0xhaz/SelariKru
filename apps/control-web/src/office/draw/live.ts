@@ -213,7 +213,7 @@ export function planBanner(p: Pen, l: OfficeLayout, title: string) {
 }
 
 /**
- * The desk's AI plate (H4, enlarged for video in H7): a chip for this device or a cloud for Gemini in the cloud, with its word (DEVICE or CLOUD), filled: where the
+ * The desk's AI plate (H4, enlarged for video in H7): a chip for this device or a cloud for a cloud model, with its word (DEVICE or CLOUD), filled: where the
  * task's last recorded call ran. The office summary and the team cards say the same in words.
  */
 export function aiPlate(p: Pen, d: DeskSpot, ox: number, oy: number, ai: NonNullable<OfficeAgent['ai']>) {

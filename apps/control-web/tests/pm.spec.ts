@@ -42,38 +42,12 @@ test('a worker is renamed in its drawer and shown as "Name · Role"', async ({ p
   await expect(drawer.getByRole('heading', { level: 2 })).toHaveText(/^Nurul · /);
 });
 
-test('I5: Google Search (web research) is turned on in Settings › Workflow', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await open(page, '#/settings?section=workflow');
-  await expect(page.getByTestId('web-research')).toHaveAttribute('data-on', 'false');
-  await page.getByTestId('web-research').getByRole('button', { name: 'Turn on Google Search (web research)' }).click();
-  await expect(page.getByTestId('web-research')).toHaveAttribute('data-on', 'true');
-});
-
 test('M10: the PM is named in Settings before any worker holds the role, and the office shows the name', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, '#/settings?section=workflow');
   await page.getByTestId('pm-name-input').fill('Puan Zara');
   await page.getByTestId('pm-name').getByRole('button', { name: 'Save name' }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { __selarikruOffice?: Live }).__selarikruOffice?.world.pm.name)).toBe('Puan Zara');
-});
-
-test('M11: Search Suggestions keep their markup but nothing that runs', async ({ page }) => {
-  await open(page, '#/pm');
-  const out = await page.evaluate(async () => {
-    const m = await import('/src/features/pm/suggestions.ts' as string) as { sanitizeSuggestions: (h: string) => string };
-    return m.sanitizeSuggestions('<style>.c{color:red}</style><div class="c"><a href="https://www.google.com/search?q=x">x</a><img src="x" onerror="window.__pwned=1"><a href=" javascript:alert(1)">y</a><script>window.__pwned=2</script></div>');
-  });
-  expect(out).toContain('<style>.c{color:red}</style>');
-  expect(out).toContain('href="https://www.google.com/search?q=x"');
-  expect(out).not.toMatch(/onerror|javascript:|<script/i);
-  // Fix round 2: SVG animation that can set an attribute, and inert containers whose content is parsed later, are removed too.
-  const svg = await page.evaluate(async () => {
-    const m = await import('/src/features/pm/suggestions.ts' as string) as { sanitizeSuggestions: (h: string) => string };
-    return m.sanitizeSuggestions('<svg><a><animate attributeName="href" values="javascript:alert(1)"/><set attributeName="href" to="javascript:alert(1)"/><text>x</text></a></svg><noscript><img src=x onerror=alert(1)></noscript><template><img src=x onerror=alert(1)></template><b>kept</b>');
-  });
-  expect(svg).toContain('<b>kept</b>');
-  expect(svg).not.toMatch(/<animate|<set|<noscript|<template/i);
 });
 
 for (const width of [1280, 1366, 1440, 1536, 1920]) {

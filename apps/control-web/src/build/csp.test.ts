@@ -4,8 +4,8 @@ import { CONTENT_SECURITY_POLICY, cspMeta } from './csp.ts';
 
 /** H11 fix round 2: the built page carries a Content-Security-Policy with no inline script; the dev server (React refresh preamble) is left without it. */
 describe('the Content-Security-Policy meta tag', () => {
-  it('allows scripts from this origin and App Check\'s reCAPTCHA only, never inline, and no plugins or base rewrite', () => {
-    expect(CONTENT_SECURITY_POLICY).toContain("script-src 'self' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/");
+  it('allows scripts from this origin only, never inline, and no plugins or base rewrite', () => {
+    expect(CONTENT_SECURITY_POLICY).toContain("script-src 'self';");
     expect(CONTENT_SECURITY_POLICY).not.toMatch(/unsafe-inline|unsafe-eval/);
     expect(CONTENT_SECURITY_POLICY).toContain("object-src 'none'");
     expect(CONTENT_SECURITY_POLICY).toContain("base-uri 'self'");

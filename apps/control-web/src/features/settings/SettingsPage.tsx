@@ -12,7 +12,7 @@ import { StackSettings } from '../stack/StackSettings.tsx';
 import { ASSIGNMENTS_OFF, ModelAssignmentsPanel, codingWorkersOff } from '../team/ModelAssignments.tsx';
 import type { TeamModel } from '../team/model.ts';
 import { integrationsOff } from './integrations.ts';
-import { autoDelegateModel, autonomyModel, pmNameModel, webResearchModel } from './model.ts';
+import { autoDelegateModel, autonomyModel, pmNameModel } from './model.ts';
 import { AutoDelegatePanel } from './SettingsPanel.tsx';
 
 export interface SettingsPageProps {
@@ -90,7 +90,6 @@ function TeamTab({ team, connection, autonomy, onOpenWorker, onExecute, onRefres
 
 function WorkflowTab({ snapshot, connection, onExecute, onRefresh, onResync }: { snapshot: ProjectViewSnapshot | null; connection: ConnectionState } & Pick<SettingsPageProps, 'onExecute' | 'onRefresh' | 'onResync'>) {
   const delegate = useMemo(() => (snapshot ? autoDelegateModel(snapshot, connection === 'live') : null), [snapshot, connection]);
-  const research = useMemo(() => (snapshot ? webResearchModel(snapshot, connection === 'live') : null), [snapshot, connection]);
   const pmName = useMemo(() => (snapshot ? pmNameModel(snapshot, connection === 'live') : null), [snapshot, connection]);
   const policy = useMemo(() => { try { return snapshot ? autonomyModel(snapshot, connection === 'live') : null; } catch { return null; } }, [snapshot, connection]);
   const pick = (key: string) => policy?.rows.find((r) => r.key === key);
@@ -102,7 +101,7 @@ function WorkflowTab({ snapshot, connection, onExecute, onRefresh, onResync }: {
         {rows.length > 0 ? <Facts rows={rows} /> : <p className="text-muted">The server reports no policy for this run, so its merge and repair rules are not shown.</p>}
         <p className="mt-3 text-sm text-muted">Change these in Bounded autonomy, under <a className={link} href={settingsHref('team')}>Team</a>. Agents never merge: a person merges on GitHub.</p>
       </Panel>
-      {delegate && onExecute && onRefresh && onResync ? <AutoDelegatePanel model={delegate} research={research} name={pmName} onExecute={onExecute} onRefresh={onRefresh} onResync={onResync} /> : null}
+      {delegate && onExecute && onRefresh && onResync ? <AutoDelegatePanel model={delegate} name={pmName} onExecute={onExecute} onRefresh={onRefresh} onResync={onResync} /> : null}
       <Panel title="Pull requests" labelId="settings-prs-title">
         <p className="text-fg">{prs === 0 ? 'No pull request has been opened for this project.' : `${prs} pull request${prs === 1 ? '' : 's'} on record.`} Each one and its evidence are in <a className={link} href={hrefFor('evidence')}>Evidence and PR</a>.</p>
       </Panel>
@@ -194,7 +193,7 @@ function ProjectTab({ projectLabel, snapshot }: { projectLabel: string; snapshot
  */
 export function SettingsPage({ stack, skills = null, connection, mode, projectLabel = '', snapshot = null, team = null, autonomy = null, onOpenWorker, onExecute, onRefresh, onResync }: SettingsPageProps) {
   const query = useHashQuery();
-  // H9: in the hackathon build (coding workers off) the integrations outside Firebase AI Logic are hidden: the MCP section, and the Claude Code model controls.
+  // H9: with coding workers off, the worker integrations are hidden: the MCP section, and the Claude Code model controls.
   const off = integrationsOff(snapshot);
   const tabs = off ? SETTINGS_TABS.filter((t) => t.id !== 'mcp') : SETTINGS_TABS;
   const raw = settingsSection(query.get('section'));
@@ -205,7 +204,7 @@ export function SettingsPage({ stack, skills = null, connection, mode, projectLa
       <header>
         <h1 className="text-2xl font-bold text-fg">Settings</h1>
         <p className="mt-1 max-w-prose text-sm text-muted">Scope: this project. A worker's own {off ? '' : 'model and '}switches are in its drawer, from the team panel.</p>
-        {off ? <p className="mt-1 max-w-prose text-sm text-fg" data-testid="integrations-off">Worker integrations (Claude Code, MCP) are outside Firebase AI Logic and are off in this build.</p> : null}
+        {off ? <p className="mt-1 max-w-prose text-sm text-fg" data-testid="integrations-off">Worker integrations (Claude Code, MCP) are off in this build.</p> : null}
       </header>
       <div className="flex flex-col gap-5 md:flex-row">
         <nav aria-label="Settings sections" className="flex shrink-0 gap-2 overflow-x-auto pb-1 md:w-[13rem] md:flex-col md:overflow-visible">

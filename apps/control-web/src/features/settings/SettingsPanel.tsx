@@ -255,9 +255,9 @@ export function WorkerSettingControls({ model, workerId, ...send }: SendProps & 
 
 /**
  * H11: Settings › Workflow. On, the Project Manager's assignments apply by themselves, only inside your accepted plan; off, each one waits for you. Fix round 1: the
- * Project Manager's name (before any worker holds the role) and the owner's grant for web research live here too.
+ * Project Manager's name (before any worker holds the role) lives here too.
  */
-export function AutoDelegatePanel({ model, research, name, ...send }: SendProps & { model: AutoDelegateModel; research?: AutoDelegateModel | null; name?: PmNameModel | null }) {
+export function AutoDelegatePanel({ model, name, ...send }: SendProps & { model: AutoDelegateModel; name?: PmNameModel | null }) {
   const { busy, feedback, send: dispatch } = useSender(send);
   const nameId = useId();
   const [pmName, setPmName] = useState(name?.value ?? '');
@@ -286,16 +286,6 @@ export function AutoDelegatePanel({ model, research, name, ...send }: SendProps 
         <Feedback feedback={feedback} />
         <StatusLine status={model.status} />
         <ActionButton action={model.action} busy={busy} onClick={() => void dispatch(model.action)} />
-        {research ? (
-          <section aria-label="Web research" className="space-y-2 rounded-chip border border-line p-3" data-testid="web-research" data-on={research.on ? 'true' : 'false'}>
-            <h3 className="font-medium text-fg">Google Search (web research)</h3>
-            <p className="text-sm text-fg">{research.on
-              ? 'On: the Project Manager may send your question, and only your question, to Google Search through the cloud model. Never for restricted work or a task you set to device only.'
-              : 'Off: the Project Manager does not search the web. Turning it on lets it send only your question to Google Search through the cloud model; never a task, its context or restricted work.'}</p>
-            <StatusLine status={research.status} />
-            <ActionButton action={research.action} busy={busy} onClick={() => void dispatch(research.action)} />
-          </section>
-        ) : null}
       </div>
     </Panel>
   );

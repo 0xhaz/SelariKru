@@ -129,60 +129,32 @@ const REVISION_REFUSALS: Readonly<Record<string, string>> = {
 export const revisionRefusal = (message: string): string => REVISION_REFUSALS[/^([a-z_]+):/.exec(message)?.[1] ?? ''] ?? 'The revision was not recorded.';
 
 const REFUSALS: Readonly<Record<string, string>> = {
-  // H12: not an error. The step is saved as a checkpoint and is sent when the connection is back.
-  offline: 'Waiting for connection. This step needs the cloud, and you are offline, so it is saved here and sent once you reconnect. Nothing was sent.',
-  // H9: the hosted demo's per-tab cap. Not an error: the step waits in Action items.
-  cloud_quota: 'Cloud calls left in this demo: 0. This step needs the cloud, so it is paused in Action items › Paused AI work; move it to this device or drop it there. Nothing was sent.',
-  // H9 fix round 3: the cloud answered 429. Not offline: it reached the cloud. It waits for you, and is never sent again on its own.
-  cloud_rate_limited: 'The cloud said its quota or rate limit is reached, so this step is paused in Action items › Paused AI work. Resume it later, move it to this device, or drop it.',
-  inputs_changed: 'This step\'s inputs changed since it paused (its files, context or task revision), so it was not continued. Run it again.',
-  input_too_large_for_device: 'The input is too large for the model on this device, and this route may not use the cloud. Nothing was cut and nothing was sent.',
-  route_changed_in_queue: 'Where this task\'s AI runs changed while the call was waiting, so it was stopped before it ran. Run it again.',
   secret_in_input: 'The input looks like it holds a secret, such as a key or a token, so it was not sent to any model.',
-  cloud_source_without_approval: 'A cloud answer came back for a call that had to stay on this device, so it was thrown away unread.',
-  source_not_shown_on_device: 'The answer did not show that it ran on this device, so it was thrown away unread.',
-  cloud_not_granted_for_label: 'Some of what this step reads may not go to the cloud, and this route is cloud only. Choose a local route, or use this device for this call.',
-  route_fetch_failed: 'Where this task\'s AI runs could not be read from the server, so nothing was sent.',
-  route_unreadable: 'Where this task\'s AI runs could not be read from the server, so nothing was sent.',
-  route_required: 'This step did not name its task, so it was not run.',
-  route_policy_unset: 'No route is set for this task or its run. Choose where it runs first.',
   secret_excluded_from_model_context: 'This step would read secret data, so it was not run on any model.',
   no_allowed_requirement_ids: 'This task has no acceptance criteria to cite, so this step cannot run.',
   missing_policy: 'No data policy is loaded for this call, so nothing was sent.',
   no_sources: 'This call named nothing to read, so nothing was sent.',
   unclassified_source: 'Part of the input has no data label, so nothing was sent.',
-  'missing_destination:firebase_cloud_inference': 'The cloud is not granted for this task\'s data, so a cloud route cannot run it.',
   context_bundle_unreadable: 'The task\'s project context could not be read, so nothing was sent.',
   context_bundle_task_mismatch: 'The project context was for another task, so nothing was sent.',
   context_unavailable: 'The task\'s context could not be read from the server, so nothing was sent.',
-  context_destination_refused: 'This task\'s route keeps its AI steps on this device, so no cloud context was served and nothing was sent.',
   task_spec_unreadable: 'This task\'s spec could not be read, so nothing was given to the agent.',
-  no_change: 'There is no change for this task that the browser can read, so there is nothing to review or describe.',
+  no_change: 'There is no change for this task that can be read here, so there is nothing to review or describe.',
   no_failed_check: 'This task has no failed check to explain.',
   diff_unreadable: 'The change could not be read as a diff, so it was not reviewed.',
   diff_too_large: 'The change is too large to review in one call.',
   review_unsafe_path: 'The change touches a path this task may not change, so it was not reviewed.',
   check_output_too_large: 'The check output is too large to explain in one call. Nothing was cut.',
   delimiter_collision: 'The input could not be fenced safely, so nothing was sent.',
-  device_unavailable: 'The model on this device is not ready: this browser does not offer it.',
-  device_downloadable: 'The model on this device is not ready: it has not been downloaded yet.',
-  device_downloading: 'The model on this device is not ready: it is still downloading.',
-  device_unknown: 'The model on this device is not ready: its state could not be read.',
 };
 
 /** A refusal code in plain words. Unknown codes still read as a sentence; the code itself is shown apart from it, never as the message. */
 export const refusalText = (code: string | null): string => (code === null ? 'The call was stopped.' : REFUSALS[code] ?? 'The call was stopped before it ran.');
 
-/**
- * Who suggested a proposal and where it ran (H7), shown until it is accepted. From the SDK's reported source and the server-derived fallback flag; an
- * unknown source is said, never shown as either side.
- */
-export function proposalAttribution(source: 'ON_DEVICE' | 'IN_CLOUD' | 'UNKNOWN', fellBack: boolean | null | undefined, simulated = false): string {
+/** Who suggested a proposal, shown until it is accepted. It names no model or provider, and demo output says no model ran. */
+export function proposalAttribution(simulated = false): string {
   // Demo output came from no model, so it never names one (H7 fix I3).
-  if (simulated) return 'Simulated in the demo; no model ran';
-  if (source === 'ON_DEVICE') return `Suggested by Gemini Nano on this device${fellBack === true ? ', after falling back from the cloud' : ''}`;
-  if (source === 'IN_CLOUD') return `Suggested by Gemini (cloud)${fellBack === true ? ', after falling back from this device' : ''}`;
-  return 'Suggested by Gemini; where it ran was not shown';
+  return simulated ? 'Simulated in the demo; no model ran' : 'Suggested by an AI agent';
 }
 
 /** A person accepts every proposal: the line every AI proposal carries until then. */

@@ -2,7 +2,6 @@
 // (set by Playwright before load). Served by the dev server only; not a production build input.
 import { StrictMode, lazy } from 'react';
 import { createRoot } from 'react-dom/client';
-import { RestrictedDraftHold } from '@selarikru/inference-firebase-web';
 import { AssistantPanel, createApiClient, useAssistantStore, type ApiResult, type AssistantApi } from '../../src/features/assistant/index.ts';
 import { AppShell } from '../../src/shell/AppShell.tsx';
 import { OnboardingView } from '../../src/features/onboarding/OnboardingView.tsx';
@@ -10,7 +9,6 @@ import { createOnboardingApi } from '../../src/features/onboarding/index.ts';
 import { createProjectionStore, type ProjectionStore } from '../../src/shell/projection-store.ts';
 import { NO_PROJECT, projectFromUrl, useActiveProject } from '../../src/shell/active-project.ts';
 import { loadDemoSession } from '../../src/data-source/demo.ts';
-import { devConfigNotice } from '../../src/build/dev-config.ts';
 import { createLiveDataSource } from '@selarikru/data-source-live';
 import type { EngineeringDataSource, TerminalControlChannel, TerminalControlInputOutcome, TerminalControlState, TerminalState } from '@selarikru/view-protocol';
 import '../../src/index.css';
@@ -20,7 +18,6 @@ interface Scenario {
   planRevision?: ApiResult<any>;
   planRevisions?: ApiResult<any>[];
   noApi?: boolean;
-  report?: ApiResult<any>;
   realApi?: { baseUrl: string; token: string };
   /** Mount inside the app shell with no projection source, as a production build runs today. */
   shell?: boolean;
@@ -60,8 +57,6 @@ interface Scenario {
   holdSnapshot?: boolean;
   /** Approvals added to that fixture's snapshots, by id, such as a pending one on a task the demo has none for. */
   extraApprovals?: Record<string, Record<string, unknown>>;
-  /** H9 fix round 1 (I3): the dev notice for a missing Firebase config. */
-  devConfigMissing?: boolean;
   /** H9: mounts the shell as the hosted demo tour (Run locally). */
   hosted?: boolean;
   /** H9: the snapshot's coding-workers setting. The demo fixtures are the hackathon build's: off. */
@@ -71,19 +66,18 @@ interface Scenario {
 declare global {
   interface Window {
     __scenario?: Scenario;
-    __calls: { adapter: unknown[]; api: unknown[]; commands: unknown[]; sequences: number[] };
+    __calls: { api: unknown[]; commands: unknown[]; sequences: number[] };
     __spiedSource?: EngineeringDataSource;
     __advance?: (ms: number) => void;
     __allowFailureLoads?: () => void;
     __releaseSnapshot?: () => void;
     __store: typeof useAssistantStore;
     __projection?: ProjectionStore;
-    __hold: RestrictedDraftHold;
   }
 }
 
 const sc: Scenario = window.__scenario ?? {};
-window.__calls = { adapter: [], api: [], commands: [], sequences: [] };
+window.__calls = { api: [], commands: [], sequences: [] };
 
 const record = (kind: string, body: unknown) => window.__calls.api.push({ kind, body: JSON.parse(JSON.stringify(body)) });
 const reviewQueue = [...(sc.review ?? [])];
@@ -110,23 +104,17 @@ const fakeApi: AssistantApi = {
     if (q) return q;
     return sc.planRevision ?? { ok: true, value: { planRevision: a.expectedRevision + 1, taskIds: a.tasks.map((t) => t.taskId) } };
   },
-  async postClientReport(a) {
-    record('client-report', a);
-    return sc.report ?? { ok: true, value: { reportId: 'rpt-1' } };
-  },
 };
 
 const api: AssistantApi = sc.realApi ? createApiClient({ baseUrl: sc.realApi.baseUrl, getToken: async () => sc.realApi!.token }) : fakeApi;
 
-const hold = new RestrictedDraftHold();
 window.__store = useAssistantStore;
-window.__hold = hold;
 
 function Boom(): never {
   throw new Error('render failed');
 }
 const ChunkFail = lazy(() => Promise.reject(new Error('Failed to fetch dynamically imported module')));
-const panel = sc.assistantFails === 'render' ? <Boom /> : sc.assistantFails === 'chunk' ? <ChunkFail /> : <AssistantPanel adapter={null} api={sc.noApi ? null : api} hold={hold} defaults={{ projectId: 'proj-1', runId: 'run-1' }} />;
+const panel = sc.assistantFails === 'render' ? <Boom /> : sc.assistantFails === 'chunk' ? <ChunkFail /> : <AssistantPanel api={sc.noApi ? null : api} defaults={{ projectId: 'proj-1', runId: 'run-1' }} />;
 const store = createProjectionStore({ source: null, projectId: 'proj-1', clock: { nowMs: () => Date.now() }, every: () => () => {} });
 
 /** The demo source with `execute` and `openTerminal` spied. Everything else passes through. */
@@ -220,7 +208,7 @@ if (sc.onboardingApi) {
   // The live root's project handling, without Firebase: the header follows an activation the same way.
   function OnboardingShell() {
     const { projectId, activate } = useActiveProject(projectFromUrl());
-    return <AppShell store={empty} mode="live" projectLabel={projectId || NO_PROJECT} assistant={null} onboarding={<OnboardingView api={api} adapter={null} hold={hold} mode="live" onActivated={activate} signInAgain={signInAgain} />} />;
+    return <AppShell store={empty} mode="live" projectLabel={projectId || NO_PROJECT} assistant={null} onboarding={<OnboardingView api={api} mode="live" onActivated={activate} signInAgain={signInAgain} />} />;
   }
   root.render(<StrictMode><OnboardingShell /></StrictMode>);
 } else if (sc.liveApi) {
@@ -239,7 +227,7 @@ if (sc.onboardingApi) {
   void spiedShell(sc.spiedFixture).then(({ store: spied, label }) => {
     root.render(
       <StrictMode>
-        <AppShell store={spied} mode={sc.observed ? 'live' : 'mock'} projectLabel={label} assistant={null} hosted={sc.hosted === true} devNotice={sc.devConfigMissing ? devConfigNotice({ dev: true, configured: false }) : null} />
+        <AppShell store={spied} mode={sc.observed ? 'live' : 'mock'} projectLabel={label} assistant={null} hosted={sc.hosted === true} />
       </StrictMode>,
     );
   });

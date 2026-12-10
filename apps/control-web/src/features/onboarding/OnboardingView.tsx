@@ -1,21 +1,16 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { TRACK_LABELS, type OnboardingList, type OnboardingView as View } from '@selarikru/domain';
-import type { RestrictedDraftHold } from '@selarikru/inference-firebase-web';
 import { Chip, buttonPrimary, buttonQuiet } from '@selarikru/ui';
 import { useHashQuery } from '../../shell/route.ts';
-import type { AssistantPort } from '../assistant/types.ts';
 import type { ApiResult, OnboardingApi } from './api.ts';
 import { ENTRY_STEPS } from './entry.ts';
 import { BlueprintStep, ConnectionsStep, ExecutionStep, FeasibilityStep, FocusStep, GoalStep, ReadinessStep, SourceStep, StartStep, type StepProps } from './forms.tsx';
-import { EXECUTION_TEXT, FailureText, INFERENCE_TEXT, Notice, ReadOnlyContext, SignInContext, usd, type SignInAgain } from './ui.tsx';
+import { EXECUTION_TEXT, FailureText, Notice, ReadOnlyContext, SignInContext, usd, type SignInAgain } from './ui.tsx';
 import { CONDITION_LABELS, STATE_LABELS, STEPS, furthestStep, reachableSteps, stepIndex, type StepId } from './steps.ts';
 
 export interface OnboardingViewProps {
   /** Null when no control API is configured: the screen says so and offers nothing. */
   readonly api: OnboardingApi | null;
-  /** The browser assistant. Null under demo data. */
-  readonly adapter: AssistantPort | null;
-  readonly hold: RestrictedDraftHold | null;
   readonly mode: 'mock' | 'live';
   readonly leaveDemoHref?: string | undefined;
   /** Called when a setup is activated on this page: the project now exists, so the shell can open it. Not called for one activated earlier. */
@@ -61,12 +56,11 @@ function Brief({ view }: { view: View | null }) {
   const tracks = view?.blueprint?.content.tracks ?? view?.focus?.tracks ?? [];
   return (
     <dl className="space-y-3">
-      <BriefRow label="You are building">{view?.goal?.idea ?? <span className="text-muted">Not answered yet</span>}{view?.goalAssist ? <span className="mt-0.5 block text-muted">Wording suggested by the assistant ({view.goalAssist.observedSource === 'ON_DEVICE' ? 'on this device' : view.goalAssist.observedSource === 'IN_CLOUD' ? 'cloud model' : 'source unknown'}), reviewed by you</span> : null}</BriefRow>
+      <BriefRow label="You are building">{view?.goal?.idea ?? <span className="text-muted">Not answered yet</span>}{view?.goalAssist ? <span className="mt-0.5 block text-muted">Wording suggested by the assistant, reviewed by you</span> : null}</BriefRow>
       <BriefRow label="For">{view?.goal?.audience ?? <span className="text-muted">Not answered yet</span>}</BriefRow>
       <BriefRow label="First useful outcome">{view?.goal?.firstOutcome ?? <span className="text-muted">Not answered yet</span>}</BriefRow>
       <BriefRow label="Focus">{tracks.length ? tracks.map((t) => TRACK_LABELS[t]).join(', ') : <span className="text-muted">Not chosen</span>}</BriefRow>
       <BriefRow label="Worker execution">{view?.execution ? EXECUTION_TEXT[view.execution.execution].label : <span className="text-muted">Not chosen</span>}</BriefRow>
-      <BriefRow label="Assistant inference">{view?.execution ? INFERENCE_TEXT[view.execution.inference].label : <span className="text-muted">Not chosen</span>}</BriefRow>
       <BriefRow label="Agent budget">{view?.costPlan?.agentBudgetUsd != null ? usd(view.costPlan.agentBudgetUsd) : <span className="text-warning">Not set</span>}</BriefRow>
       <BriefRow label="Repository">{view?.connection ? <span className="font-mono text-mono">{view.connection.repository}</span> : <span className="text-muted">Not connected</span>}</BriefRow>
       {view?.blueprint ? <BriefRow label="Blueprint">Version {view.blueprint.version}{view.blueprint.accepted ? ', accepted' : ', awaiting your review'}</BriefRow> : null}
@@ -122,11 +116,11 @@ function Entry({ api, mode, onResume, onNew }: { api: OnboardingApi; mode: 'mock
 }
 
 /** Onboarding wizard. The server owns state; this keeps only the step being looked at. */
-export function OnboardingView({ api, adapter, hold, mode, leaveDemoHref, onActivated, signInAgain }: OnboardingViewProps) {
-  return <SignInContext.Provider value={signInAgain ?? null}><Onboarding api={api} adapter={adapter} hold={hold} mode={mode} leaveDemoHref={leaveDemoHref} onActivated={onActivated} /></SignInContext.Provider>;
+export function OnboardingView({ api, mode, leaveDemoHref, onActivated, signInAgain }: OnboardingViewProps) {
+  return <SignInContext.Provider value={signInAgain ?? null}><Onboarding api={api} mode={mode} leaveDemoHref={leaveDemoHref} onActivated={onActivated} /></SignInContext.Provider>;
 }
 
-function Onboarding({ api, adapter, hold, mode, leaveDemoHref, onActivated }: OnboardingViewProps) {
+function Onboarding({ api, mode, leaveDemoHref, onActivated }: OnboardingViewProps) {
   const query = useHashQuery();
   const projectId = query.get('id');
   const [creating, setCreating] = useState(false);
@@ -210,7 +204,7 @@ function Onboarding({ api, adapter, hold, mode, leaveDemoHref, onActivated }: On
   };
   const go = (s: StepId): void => { setError(null); setStep(s); };
   const reach = reachableSteps(view);
-  const props: StepProps = { api, view, busy, error, run, onGo: go, onCreated: openProject, adapter, hold, mode, heading };
+  const props: StepProps = { api, view, busy, error, run, onGo: go, onCreated: openProject, heading };
   const reachIndex = Math.max(reach, stepIndex(step));
   return (
     <div>

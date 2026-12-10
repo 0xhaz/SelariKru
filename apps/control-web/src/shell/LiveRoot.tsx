@@ -1,7 +1,6 @@
-import { lazy, useEffect, useMemo, useState } from 'react';
+import { lazy, useEffect, useMemo } from 'react';
 import { createLiveDataSource } from '@selarikru/data-source-live';
 import { EmailAuthProvider, reauthenticateWithCredential, signOut } from 'firebase/auth';
-import { RestrictedDraftHold, type InferenceMode } from '@selarikru/inference-firebase-web';
 import { AuthGate } from '../auth/AuthGate.tsx';
 import { OnboardingView } from '../features/onboarding/OnboardingView.tsx';
 import { canReauthenticateWithPassword, reauthOutcomeOf, type ReauthOutcome } from '../features/onboarding/reauth.ts';
@@ -9,8 +8,6 @@ import { createOnboardingApi } from '../features/onboarding/index.ts';
 import { createApiClient } from '../features/assistant/api.ts';
 import { auth, getOwnerToken, usingAuthEmulator } from '../firebase.ts';
 import { AppShell, type AccountInfo } from './AppShell.tsx';
-import { firebaseConfigured } from '../firebase-app.ts';
-import { devConfigNotice } from '../build/dev-config.ts';
 import { createProjectionStore, type Scheduler } from './projection-store.ts';
 import { NO_PROJECT, projectFromUrl, useActiveProject } from './active-project.ts';
 
@@ -46,7 +43,6 @@ function App({ account }: { account: AccountInfo }) {
   const baseUrl = (import.meta.env.VITE_API_BASE_URL as string | undefined) || (import.meta.env.DEV ? 'http://127.0.0.1:8787' : '');
   const source = useMemo(() => (baseUrl ? createLiveDataSource({ baseUrl, getToken: getOwnerToken }) : null), [baseUrl]);
   // V1: no AI runs in the browser. Every AI action says no provider is connected (Settings › Providers).
-  const hold = useMemo(() => new RestrictedDraftHold(), []);
   const api = useMemo(() => (baseUrl ? createApiClient({ baseUrl, getToken: getOwnerToken }) : null), [baseUrl]);
   const onboardingApi = useMemo(() => (baseUrl ? createOnboardingApi({ baseUrl, getToken: getOwnerToken }) : null), [baseUrl]);
   // A project set up here opens with `?project=`, and activating a setup on this page opens it in place. The env defaults still serve the seeded `dev:demo` and `dev:real` stacks.
@@ -61,19 +57,11 @@ function App({ account }: { account: AccountInfo }) {
     store.getState().start();
     return () => store.getState().stop();
   }, [store]);
-  // A project set up here keeps the assistant route chosen for it.
-  const [recordedMode, setRecordedMode] = useState<InferenceMode | null>(null);
-  useEffect(() => {
-    if (!onboardingApi || !defaults.projectId) return;
-    let live = true;
-    void onboardingApi.get(defaults.projectId).then((r) => { if (live) setRecordedMode(r.ok ? (r.value.execution?.inference ?? null) : null); });
-    return () => { live = false; };
-  }, [onboardingApi, defaults.projectId]);
   // With nothing to show yet, a first-time visitor lands on the guide rather than an empty office.
   useEffect(() => {
     if (!defaults.projectId && !window.location.hash) window.location.hash = '#/onboarding';
   }, [defaults.projectId]);
-  return <AppShell store={store} mode="live" devNotice={devConfigNotice({ dev: import.meta.env.DEV, configured: firebaseConfigured })} projectLabel={defaults.projectId || NO_PROJECT} account={account} assistant={<AssistantPanel adapter={null} api={api} hold={hold} defaults={defaults} recordedMode={recordedMode} />} onboarding={<OnboardingView api={onboardingApi} adapter={null} hold={hold} mode="live" onActivated={activate} signInAgain={signInAgain} />} />;
+  return <AppShell store={store} mode="live" projectLabel={defaults.projectId || NO_PROJECT} account={account} assistant={<AssistantPanel api={api} defaults={defaults} />} onboarding={<OnboardingView api={onboardingApi} mode="live" onActivated={activate} signInAgain={signInAgain} />} />;
 }
 
 export default function LiveRoot() {

@@ -1,5 +1,4 @@
 import { lazy, useMemo } from 'react';
-import { RestrictedDraftHold } from '@selarikru/inference-firebase-web';
 import { AppShell } from './AppShell.tsx';
 import { OnboardingView } from '../features/onboarding/OnboardingView.tsx';
 import { createDemoOnboardingApi } from '../features/onboarding/demo-api.ts';
@@ -16,15 +15,14 @@ export default function HostedRoot() {
   const fixtureId = new URLSearchParams(window.location.search).get('fixture') ?? 'feature-delivery';
   // The hosted demo opens on the tour's demo project.
   const { session, project, store, playback } = useDemoSession(fixtureId);
-  const hold = useMemo(() => new RestrictedDraftHold(), []);
-  const onboardingApi = useMemo(() => createDemoOnboardingApi({ reviewLocally: true }), []);
+  const onboardingApi = useMemo(() => createDemoOnboardingApi(), []);
   if (!session || !store || !project) return <p role="status" className="p-6 text-muted">Loading demo data</p>;
   return (
     <AppShell
       store={store} mode="mock" projectLabel={project.name} playback={playback}
       hosted
-      assistant={<AssistantPanel adapter={null} api={null} hold={hold} defaults={{ projectId: project.projectId, runId: '' }} />}
-      onboarding={<OnboardingView api={onboardingApi} adapter={null} hold={hold} mode="mock" />}
+      assistant={<AssistantPanel api={null} defaults={{ projectId: project.projectId, runId: '' }} />}
+      onboarding={<OnboardingView api={onboardingApi} mode="mock" />}
     />
   );
 }

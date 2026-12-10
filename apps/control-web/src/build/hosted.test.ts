@@ -6,7 +6,7 @@ import { CONTENT_SECURITY_POLICY } from './csp.ts';
 import { FIREBASE_ENV_NAMES, firebaseConfigFromEnv, hostedEnvGuard, missingBuildEnv } from './hosted.ts';
 import { trackedKeyFiles } from './repo-keys.ts';
 
-/** Placeholders only: no real key, id or site key is ever used in a test. */
+/** Placeholders only: no real key or id is ever used in a test. */
 const PLACEHOLDER: Record<string, string> = {
   VITE_FIREBASE_API_KEY: 'placeholder-api-key',
   VITE_FIREBASE_AUTH_DOMAIN: 'placeholder.example.invalid',
@@ -14,7 +14,6 @@ const PLACEHOLDER: Record<string, string> = {
   VITE_FIREBASE_STORAGE_BUCKET: 'placeholder.example.invalid',
   VITE_FIREBASE_MESSAGING_SENDER_ID: '000000000000',
   VITE_FIREBASE_APP_ID: '1:000000000000:web:placeholder',
-  VITE_RECAPTCHA_SITE_KEY: 'placeholder-site-key',
 };
 
 describe('H9: the Firebase web config comes from VITE_FIREBASE_* env variables', () => {
@@ -30,7 +29,7 @@ describe('H9: the Firebase web config comes from VITE_FIREBASE_* env variables',
 
   it('every name is listed in .env.example, with no value', () => {
     const example = readFileSync(new URL('../../../../.env.example', import.meta.url), 'utf8');
-    for (const name of [...FIREBASE_ENV_NAMES, 'VITE_RECAPTCHA_SITE_KEY']) expect(example).toMatch(new RegExp(`^${name}=$`, 'm'));
+    for (const name of FIREBASE_ENV_NAMES) expect(example).toMatch(new RegExp(`^${name}=$`, 'm'));
   });
 
   it('H9 fix round 1 (H3): no tracked file in the repository holds a web API key literal (the spike reads its config from env too)', () => {
@@ -54,24 +53,17 @@ describe('H9: the Firebase web config comes from VITE_FIREBASE_* env variables',
 });
 
 describe('H9: the hosted build fails loudly without its env', () => {
-  it('the hosted build needs the reCAPTCHA site key and every Firebase variable', () => {
-    expect(missingBuildEnv(PLACEHOLDER, { hosted: true })).toEqual([]);
-    expect(missingBuildEnv({ ...PLACEHOLDER, VITE_RECAPTCHA_SITE_KEY: '' }, { hosted: true })).toEqual(['VITE_RECAPTCHA_SITE_KEY']);
-    expect(missingBuildEnv({ ...PLACEHOLDER, VITE_FIREBASE_API_KEY: undefined as never }, { hosted: true })).toEqual(['VITE_FIREBASE_API_KEY']);
-    // The real build needs the Firebase config; App Check stays optional there, as before.
-    expect(missingBuildEnv({ ...PLACEHOLDER, VITE_RECAPTCHA_SITE_KEY: '' }, { hosted: false })).toEqual([]);
-    expect(missingBuildEnv({}, { hosted: false })).toEqual([...FIREBASE_ENV_NAMES]);
+  it('every production build needs every Firebase variable, and nothing else', () => {
+    expect(missingBuildEnv(PLACEHOLDER)).toEqual([]);
+    expect(missingBuildEnv({ ...PLACEHOLDER, VITE_FIREBASE_API_KEY: undefined as never })).toEqual(['VITE_FIREBASE_API_KEY']);
+    expect(missingBuildEnv({})).toEqual([...FIREBASE_ENV_NAMES]);
   });
 
   it('the guard plugin throws at build start with the missing names, and only on a build', () => {
     const plugin = hostedEnvGuard({ VITE_FIREBASE_PROJECT_ID: 'placeholder-project' }, { hosted: true });
     expect(plugin.apply).toBe('build');
-    expect(() => (plugin.buildStart as () => void)()).toThrow(/VITE_RECAPTCHA_SITE_KEY.*VITE_FIREBASE_API_KEY|VITE_FIREBASE_API_KEY.*VITE_RECAPTCHA_SITE_KEY/s);
+    expect(() => (plugin.buildStart as () => void)()).toThrow(/hosted demo build needs VITE_FIREBASE_API_KEY, VITE_FIREBASE_AUTH_DOMAIN, VITE_FIREBASE_STORAGE_BUCKET/);
     expect(() => (hostedEnvGuard(PLACEHOLDER, { hosted: true }).buildStart as () => void)()).not.toThrow();
-  });
-
-  it('a hosted build is refused when a debug token is set for it', () => {
-    expect(missingBuildEnv({ ...PLACEHOLDER, VITE_APPCHECK_DEBUG_TOKEN: 'x' }, { hosted: true })).toEqual(['VITE_APPCHECK_DEBUG_TOKEN must not be set']);
   });
 });
 
@@ -92,9 +84,12 @@ describe('H9: Firebase Hosting config (hosting only, never deployed from here)',
     expect((json.hosting as unknown as { predeploy: string[] }).predeploy).toEqual(['pnpm --filter @selarikru/control-web build:hosted', 'node tools/deploy/check-hosted.mjs']);
   });
 
-  it('sends the security headers on every response, with a CSP that matches the page\'s meta CSP', () => {
+  it('sends the security headers on every response, with a CSP no looser than the page\'s meta CSP apart from extra script origins', () => {
     const all = headersFor('**');
-    expect(all['Content-Security-Policy']).toBe(CONTENT_SECURITY_POLICY);
+    // V1: the page's meta CSP allows scripts from this origin only. firebase.json still lists the old script origins until T1.6 trims them; a browser enforces
+    // both policies, so the page's stricter one holds. T1.6 puts back toBe(CONTENT_SECURITY_POLICY).
+    expect(CONTENT_SECURITY_POLICY.startsWith("script-src 'self';")).toBe(true);
+    expect(all['Content-Security-Policy']).toMatch(/^script-src 'self'[^;]*; object-src 'none'; base-uri 'self'$/);
     expect(all['X-Content-Type-Options']).toBe('nosniff');
     expect(all['Referrer-Policy']).toBe('strict-origin-when-cross-origin');
     // Allows nothing extra: every powerful feature is off.

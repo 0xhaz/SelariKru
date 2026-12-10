@@ -3,7 +3,7 @@ import { firebaseConfigFromEnv } from './build/hosted.ts';
 
 /**
  * H9: the Firebase app, from the `VITE_FIREBASE_*` env variables (names in .env.example). A production build without them fails at build time (build/hosted.ts).
- * In dev only, a placeholder stands in so the Auth Emulator stack starts with no config; AI calls then need the real values in a local, git-ignored .env.
+ * In dev only, a placeholder stands in so the Auth Emulator stack starts with no config.
  */
 // Each name read on its own, so a build inlines these values and no other env value.
 const fromEnv = firebaseConfigFromEnv({

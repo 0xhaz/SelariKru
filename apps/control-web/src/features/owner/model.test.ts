@@ -4,22 +4,17 @@ import {
 } from './model.ts';
 
 describe('refusals in plain words', () => {
-  it('names each refusal the brief lists, and never shows a bare code', () => {
-    expect(refusalText('input_too_large_for_device')).toMatch(/too large for the model on this device/i);
-    expect(refusalText('route_changed_in_queue')).toMatch(/changed while .* waiting/i);
+  it('names each refusal in plain words, and never shows a bare code', () => {
     expect(refusalText('secret_in_input')).toMatch(/secret/i);
-    expect(refusalText('cloud_source_without_approval')).toMatch(/cloud answer/i);
-    expect(refusalText('cloud_not_granted_for_label')).toMatch(/may not go to the cloud/i);
-    expect(refusalText('device_unavailable')).toMatch(/not ready/i);
-    expect(refusalText('route_fetch_failed')).toMatch(/could not be read/i);
-    expect(refusalText('context_destination_refused')).toMatch(/keeps its AI steps on this device/i);
     expect(refusalText('task_spec_unreadable')).toMatch(/spec/i);
-    // H9: the hosted demo's cloud call cap pauses the step, it is not an error.
-    expect(refusalText('cloud_quota')).toMatch(/Cloud calls left in this demo: 0.*Paused AI work/);
-    // H9 fix round 3: a 429 from the cloud.
-    expect(refusalText('cloud_rate_limited')).toMatch(/^The cloud said its quota or rate limit is reached.*Paused AI work/);
+    expect(refusalText('context_unavailable')).toMatch(/could not be read/i);
     expect(refusalText('something_new')).toMatch(/stopped/i);
-    for (const code of ['input_too_large_for_device', 'route_changed_in_queue', 'secret_in_input', 'cloud_source_without_approval', 'something_new']) expect(refusalText(code)).not.toMatch(/_/);
+    expect(refusalText(null)).toBe('The call was stopped.');
+    for (const code of ['secret_in_input', 'task_spec_unreadable', 'context_unavailable', 'something_new']) expect(refusalText(code)).not.toMatch(/_/);
+  });
+
+  it('V1: the browser inference refusals (device, cloud, route, offline queue, demo quota) are gone, so their codes read as the plain fallback', () => {
+    for (const code of ['device_unavailable', 'cloud_quota', 'cloud_rate_limited', 'offline', 'route_fetch_failed', 'cloud_not_granted_for_label']) expect(refusalText(code)).toBe('The call was stopped before it ran.');
   });
 });
 
@@ -108,16 +103,11 @@ describe('the accept round comes from the server (m6)', () => {
 });
 
 describe('who a proposal says it came from (H7)', () => {
-  it('names where a proposal came from, never as fact: device, cloud, a fallback, or unknown', () => {
-    expect(proposalAttribution('ON_DEVICE', false)).toBe('Suggested by Gemini Nano on this device');
-    expect(proposalAttribution('IN_CLOUD', false)).toBe('Suggested by Gemini (cloud)');
-    expect(proposalAttribution('IN_CLOUD', true)).toBe('Suggested by Gemini (cloud), after falling back from this device');
-    expect(proposalAttribution('ON_DEVICE', true)).toBe('Suggested by Gemini Nano on this device, after falling back from the cloud');
-    expect(proposalAttribution('UNKNOWN', null)).toBe('Suggested by Gemini; where it ran was not shown');
+  it('names no model or provider: an AI agent suggested it', () => {
+    expect(proposalAttribution()).toBe('Suggested by an AI agent');
   });
 
-  it('demo output never names Gemini', () => {
-    expect(proposalAttribution('ON_DEVICE', false, true)).toBe('Simulated in the demo; no model ran');
-    expect(proposalAttribution('IN_CLOUD', true, true)).toBe('Simulated in the demo; no model ran');
+  it('demo output says no model ran', () => {
+    expect(proposalAttribution(true)).toBe('Simulated in the demo; no model ran');
   });
 });

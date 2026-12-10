@@ -1,13 +1,11 @@
 import { useEffect, useMemo, useState, type ReactNode, type RefObject } from 'react';
 import { defaultSuggestion, saveSuggestedName, suggestedName } from '../team/name-suggestions.ts';
 import { WORKER_NAME_MAX, COST_PAYERS, LEDGER_BASIS, NO_ASSUMPTIONS, PROJECT_TRACKS, TEMPLATE_CATALOG, TRACK_LABELS, costPlanFor, ledgerTotals, pilotCriteriaProblem, templateSupport, type BlueprintContent, type CostAssumptions, type CostLine, type ExecutionChoice, type GoalAssist, type LedgerKey, type OnboardingView as View, type ProjectTrack } from '@selarikru/domain';
-import type { RestrictedDraftHold } from '@selarikru/inference-firebase-web';
 import { Chip, buttonPrimary, buttonQuiet } from '@selarikru/ui';
-import type { AssistantPort } from '../assistant/types.ts';
-import type { ApiResult, InferenceChoice, OnboardingApi, OwnerCostLine } from './api.ts';
-import { AssistPanel, type AssistedGoal } from './assist.tsx';
+import type { ApiResult, OnboardingApi, OwnerCostLine } from './api.ts';
+import { NoProvider } from '../providers/NoProvider.tsx';
 import type { StepId } from './steps.ts';
-import { CHECK_STATUS, CodeText, EXECUTION_TEXT, FailureText, Field, INFERENCE_TEXT, Notice, StatusChip, StepFrame, inputClass, usd } from './ui.tsx';
+import { CHECK_STATUS, CodeText, EXECUTION_TEXT, FailureText, Field, Notice, StatusChip, StepFrame, inputClass, usd } from './ui.tsx';
 import { useIntentKeys } from './useKeys.ts';
 
 export interface StepProps {
@@ -18,9 +16,6 @@ export interface StepProps {
   readonly run: (call: () => Promise<ApiResult<View>>, next?: StepId | ((v: View) => StepId)) => Promise<boolean>;
   readonly onGo: (s: StepId) => void;
   readonly onCreated: (id: string) => void;
-  readonly adapter: AssistantPort | null;
-  readonly hold: RestrictedDraftHold | null;
-  readonly mode: 'mock' | 'live';
   readonly heading: RefObject<HTMLHeadingElement>;
 }
 
@@ -38,15 +33,18 @@ const lines = (text: string): string[] => text.split('\n').map((l) => l.trim()).
 
 // ---- 1. goal ------------------------------------------------------------------------------------------------------
 
+interface GoalDraft { name: string; idea: string; audience: string; firstOutcome: string }
+
 export function GoalStep(p: StepProps) {
-  const { view, error, busy, run, api, heading, onCreated, adapter, hold, mode } = p;
+  const { view, error, busy, run, api, heading, onCreated } = p;
   const keys = useIntentKeys();
-  const [draft, setDraft] = useState<AssistedGoal>({ name: view?.goal?.name ?? '', idea: view?.goal?.idea ?? '', audience: view?.goal?.audience ?? '', firstOutcome: view?.goal?.firstOutcome ?? '' });
+  const [draft, setDraft] = useState<GoalDraft>({ name: view?.goal?.name ?? '', idea: view?.goal?.idea ?? '', audience: view?.goal?.audience ?? '', firstOutcome: view?.goal?.firstOutcome ?? '' });
   const [classification, setClassification] = useState<'public' | 'internal'>(view?.goal?.classification ?? 'internal');
   const [restricted, setRestricted] = useState(false);
-  const [assist, setAssist] = useState<GoalAssist | null>(view?.goalAssist ?? null);
+  // A wording suggestion recorded earlier keeps its provenance when the goal is saved again. V1 makes none: the goal assist needs an AI provider.
+  const assist: GoalAssist | null = view?.goalAssist ?? null;
   const errors = fieldErrors(error);
-  const set = (k: keyof AssistedGoal) => (v: string) => setDraft((d) => ({ ...d, [k]: v }));
+  const set = (k: keyof GoalDraft) => (v: string) => setDraft((d) => ({ ...d, [k]: v }));
   const complete = draft.name.trim() && draft.idea.trim() && draft.audience.trim() && draft.firstOutcome.trim();
   const save = async (): Promise<void> => {
     if (restricted) return;
@@ -96,7 +94,7 @@ export function GoalStep(p: StepProps) {
       ) : (
         <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5" checked={false} onChange={() => setRestricted(true)} /><span>This text includes restricted material</span></label>
       )}
-      <AssistPanel adapter={adapter} hold={hold} api={api} mode={mode} goal={draft} restricted={restricted} recorded={view?.execution?.inference ?? null} projectId={view?.projectId ?? null} onApply={(next, source) => { setDraft((d) => ({ ...d, ...next })); setAssist(source); }} />
+      <NoProvider />
     </StepFrame>
   );
 }
@@ -465,48 +463,26 @@ export function ExecutionStep(p: StepProps) {
   const { view, error, busy, run, api, heading, onGo } = p;
   const keys = useIntentKeys();
   const [execution, setExecution] = useState<ExecutionChoice>(view?.execution?.execution ?? 'local');
-  const [inference, setInference] = useState<InferenceChoice>(view?.execution?.inference ?? 'PREFER_ON_DEVICE');
   if (!view) return null;
   const save = async (): Promise<void> => {
-    if (await run(() => api.saveExecution(view.projectId, { idempotencyKey: keys.keyFor('execution'), expectedRevision: view.revision, execution, inference }), (v) => (v.costPlan && !v.costPlan.confirmed ? 'feasibility' : 'connections'))) keys.settle('execution');
+    if (await run(() => api.saveExecution(view.projectId, { idempotencyKey: keys.keyFor('execution'), expectedRevision: view.revision, execution }), (v) => (v.costPlan && !v.costPlan.confirmed ? 'feasibility' : 'connections'))) keys.settle('execution');
   };
-  const group = <T extends string>(name: string, value: T, set: (v: T) => void, options: readonly T[], text: Readonly<Record<T, { label: string; hint: string }>>, hints = true) => (
-    <div className="space-y-2">
-      {options.map((o) => (
-        <label key={o} className={`flex cursor-pointer items-start gap-2 rounded-card border p-3 text-sm ${value === o ? 'border-active bg-active-tint' : 'border-line bg-panel hover:border-line-strong'}`}>
-          <input type="radio" className="mt-0.5" name={name} checked={value === o} onChange={() => set(o)} />
-          <span><span className="block font-medium">{text[o].label}</span>{hints ? <span className="text-muted">{text[o].hint}</span> : null}</span>
-        </label>
-      ))}
-    </div>
-  );
   return (
     <StepFrame title="Where should work happen?" heading={heading}
-      intro={<p>These are two separate choices. A local worker can still call a cloud model.</p>}
+      intro={<p>Choose where the coding agents run.</p>}
       footer={<>{backTo(onGo, 'feasibility')}<button type="button" className={buttonPrimary} disabled={busy} onClick={() => void save()}>Save and continue</button></>}>
       <Failure error={error} />
-      <div className="grid gap-5 md:grid-cols-2">
-        <fieldset>
-          <legend className="text-sm font-semibold">Worker execution</legend>
-          <p className="mb-2 text-sm text-muted">Where the coding agents run.</p>
-          {group('execution', execution, setExecution, ['local', 'cloud', 'hybrid'] as const, EXECUTION_TEXT)}
-        </fieldset>
-        <fieldset>
-          <legend className="text-sm font-semibold">Assistant inference</legend>
-          <p className="mb-2 text-sm text-muted">Where the browser assistant&apos;s model runs. It never starts work.</p>
-          {/* H7: progressive disclosure. The suggestion and one sentence first; what each choice means sits behind "Why?". */}
-          <p className="mb-2 text-sm text-fg" data-testid="inference-suggestion"><span className="font-medium">Suggested: {INFERENCE_TEXT.PREFER_ON_DEVICE.label}.</span> Your text stays on this device while Gemini Nano is ready here. If it isn&apos;t, only text approved for the cloud goes to the cloud; restricted text never does.</p>
-          {group('inference', inference, setInference, ['ONLY_ON_DEVICE', 'PREFER_ON_DEVICE', 'ONLY_IN_CLOUD', 'PREFER_IN_CLOUD'] as const, INFERENCE_TEXT, false)}
-          <details className="mt-2 text-sm" data-testid="inference-why">
-            <summary className="cursor-pointer font-medium text-active">Why?</summary>
-            <div className="mt-1 space-y-1 text-muted">
-              <p>This is SelariKru&apos;s suggestion, not Firebase&apos;s: Firebase only reports whether the device model is ready. Restricted text never goes to the cloud, whatever you choose.</p>
-              <ul className="list-disc space-y-0.5 pl-5">{(['ONLY_ON_DEVICE', 'PREFER_ON_DEVICE', 'ONLY_IN_CLOUD', 'PREFER_IN_CLOUD'] as const).map((m) => <li key={m}><span className="font-medium text-fg">{INFERENCE_TEXT[m].label}:</span> {INFERENCE_TEXT[m].hint}</li>)}</ul>
-              <p>Each task can be changed later in Pipeline, under Runs on.</p>
-            </div>
-          </details>
-        </fieldset>
-      </div>
+      <fieldset>
+        <legend className="mb-2 text-sm font-semibold">Worker execution</legend>
+        <div className="space-y-2">
+          {(['local', 'cloud', 'hybrid'] as const).map((o) => (
+            <label key={o} className={`flex cursor-pointer items-start gap-2 rounded-card border p-3 text-sm ${execution === o ? 'border-active bg-active-tint' : 'border-line bg-panel hover:border-line-strong'}`}>
+              <input type="radio" className="mt-0.5" name="execution" checked={execution === o} onChange={() => setExecution(o)} />
+              <span><span className="block font-medium">{EXECUTION_TEXT[o].label}</span><span className="text-muted">{EXECUTION_TEXT[o].hint}</span></span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
     </StepFrame>
   );
 }
@@ -614,7 +590,6 @@ export function StartStep(p: StepProps) {
         <div><dt className="text-muted">Blueprint</dt><dd className="mt-0.5">Version {view.blueprint.version}</dd></div>
         <div><dt className="text-muted">Agent budget ceiling</dt><dd className="mt-0.5">{view.costPlan?.agentBudgetUsd != null ? usd(view.costPlan.agentBudgetUsd) : 'Not set'}</dd></div>
         <div><dt className="text-muted">Worker execution</dt><dd className="mt-0.5">{view.execution ? EXECUTION_TEXT[view.execution.execution].label : 'Not chosen'}</dd></div>
-        <div><dt className="text-muted">Assistant inference</dt><dd className="mt-0.5">{view.execution ? INFERENCE_TEXT[view.execution.inference].label : 'Not chosen'}</dd></div>
         <div><dt className="text-muted">Repository</dt><dd className="mt-0.5 wrap-anywhere font-mono text-mono">{view.connection?.repository ?? 'Not connected'}</dd></div>
         {view.readiness?.baseSha ? <div className="sm:col-span-2"><dt className="text-muted">Base commit</dt><dd className="mt-0.5 wrap-anywhere font-mono text-mono">{view.readiness.baseSha}</dd></div> : null}
       </dl>

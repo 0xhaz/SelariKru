@@ -25,7 +25,7 @@ describe('the demo onboarding api', () => {
     await api.createBlueprint(id, { idempotencyKey: 'b', expectedRevision: 2 });
     await api.acceptBlueprint(id, { idempotencyKey: 'c', expectedRevision: 3, version: 1 });
     await api.saveCostPlan(id, { idempotencyKey: 'd', expectedRevision: 4, agentBudgetUsd: 5, effort: [], production: [], agentUsage: [], assumptions: NO_ASSUMPTIONS });
-    await api.saveExecution(id, { idempotencyKey: 'e', expectedRevision: 5, execution: 'local', inference: 'PREFER_ON_DEVICE' });
+    await api.saveExecution(id, { idempotencyKey: 'e', expectedRevision: 5, execution: 'local' });
     await api.saveConnection(id, { idempotencyKey: 'f', expectedRevision: 6, repository: 'a/b', defaultBranch: 'main' });
     const r = await api.runReadiness(id, { expectedRevision: 7 });
     if (!r.ok) throw new Error('readiness failed');

@@ -53,7 +53,7 @@ test('Talk to the PM says no AI provider is connected, once, in place of its que
   // T1.2b: neutral copy, with no hybrid in it.
   await expect(panel).toContainText('The Project Manager coordinates the workers');
   await expect(panel).toContainText('In a later release, connecting an AI provider in Settings › Providers lets it plan the run');
-  await expect(panel).not.toContainText(/Firebase|Gemini|web research/i);
+  await expect(panel).not.toContainText(/Firebase|web research/i);
   await expect(page.getByTestId('pm-question')).toHaveCount(0);
   await expect(page.getByTestId('pm-brief')).toHaveCount(0);
   await axe(page);
@@ -83,4 +83,14 @@ test('Settings › Providers says no provider is connected and that support come
   await expect(section).toContainText('arrives in a later release');
   await expect(section.getByRole('img')).toHaveCount(0);
   await axe(page);
+});
+
+test('T1.2d: Settings › Workflow has no web research grant; the Project Manager panel keeps auto-delegate and its name', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await spied(page, '#/settings?section=workflow');
+  const panel = page.getByTestId('auto-delegate');
+  await expect(panel).toBeVisible();
+  await expect(page.getByTestId('pm-name')).toBeVisible();
+  await expect(page.getByTestId('web-research')).toHaveCount(0);
+  await expect(page.getByTestId('settings-page')).not.toContainText(/Google Search|web research/i);
 });

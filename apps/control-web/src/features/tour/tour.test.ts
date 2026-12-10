@@ -11,7 +11,7 @@ describe('H9 item 4: the first-visit guided demo story', () => {
       expect(s.hash).toMatch(/^#\//);
       expect(s.target.length).toBeGreaterThan(0);
       expect(s.body.length).toBeLessThan(400);
-      expect(`${s.title} ${s.body}`).not.toMatch(/Gemini|Nano|cloud|on this device|offline|AI call/i);
+      expect(`${s.title} ${s.body}`).not.toMatch(/cloud|on this device|offline|AI call/i);
     }
   });
 

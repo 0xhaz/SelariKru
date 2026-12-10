@@ -90,9 +90,6 @@ importers:
       '@selarikru/domain':
         specifier: workspace:*
         version: link:../../packages/domain
-      '@selarikru/inference-firebase-web':
-        specifier: workspace:*
-        version: link:../../packages/inference-firebase-web
       '@selarikru/policy':
         specifier: workspace:*
         version: link:../../packages/policy

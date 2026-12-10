@@ -60,6 +60,9 @@ test('the whole setup, in a browser, against the real API, starts one run', asyn
   await page.getByRole('button', { name: 'Save cost plan' }).click();
 
   await expect(page.getByRole('heading', { name: 'Where should work happen?' })).toBeVisible();
+  // V1: setup asks only where the workers run. There is no assistant inference question, here or in the brief.
+  await expect(page.getByRole('radio')).toHaveCount(3);
+  await expect(page.getByText(/Assistant inference|where the assistant runs/i)).toHaveCount(0);
   await page.getByRole('button', { name: 'Save and continue' }).click();
 
   await expect(page.getByRole('heading', { name: 'Connect the repository' })).toBeVisible();
@@ -77,6 +80,7 @@ test('the whole setup, in a browser, against the real API, starts one run', asyn
 
   await page.getByRole('button', { name: 'Start first run' }).click();
   await expect(page.getByRole('heading', { name: 'Your first run is accepted' })).toBeVisible();
+  await expect(page.getByText(/Assistant inference/i)).toHaveCount(0);
 
   const snapshot = await get(app, `/v1/projects/${projectId}/snapshot`);
   expect(snapshot.status).toBe(200);

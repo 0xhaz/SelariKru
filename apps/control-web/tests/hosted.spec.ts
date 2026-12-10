@@ -1,4 +1,4 @@
-/** H9, as the shell shows it: the hosted demo tour's Run locally. V1: the cloud call cap, its Go offline control and the Nano banner are gone with the hybrid. */
+/** H9, as the shell shows it: the hosted demo tour's Run locally. V1: the cloud call cap, its Go offline control and the device model banner are gone with the hybrid. */
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
@@ -40,10 +40,4 @@ test('not the hosted demo (?demo): no Run locally button', async ({ page }) => {
   await page.goto('/?demo#/office');
   await expect(page.getByTestId('team-panel-row').first()).toBeVisible();
   await expect(page.getByTestId('run-locally')).toHaveCount(0);
-});
-
-test('H9 fix round 1 (I3): in dev with no Firebase config, a visible notice says AI calls will fail and what to add', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await open(page, { devConfigMissing: true });
-  await expect(page.getByTestId('dev-config-missing')).toHaveText('Firebase config missing: AI calls will fail. Add VITE_FIREBASE_* to apps/control-web/.env.local');
 });

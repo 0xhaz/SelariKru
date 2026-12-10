@@ -97,7 +97,7 @@ test.describe('H9 item 6: integrations that are switched off are hidden', () => 
     await page.addInitScript((s) => { (window as unknown as { __scenario: unknown }).__scenario = s; }, { spiedFixture: 'healthy-parallel-work', ...(codingWorkers ? { codingWorkers } : {}) });
     await page.goto(`/tests/harness/index.html${hash}`);
   }
-  const LINE = 'Worker integrations (Claude Code, MCP) are outside Firebase AI Logic and are off in this build.';
+  const LINE = 'Worker integrations (Claude Code, MCP) are off in this build.';
 
   test('hackathon build (coding workers off): no MCP section, no Claude Code model controls in Settings, Team fleet or a worker\'s drawer, and one line saying why', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });

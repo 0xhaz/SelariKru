@@ -1,4 +1,4 @@
-import type { ApiResult, AssistantApi, ClientInferenceReport, PlanRevisionResponse, ReviewResponse, ReviewedTask } from './types.ts';
+import type { ApiResult, AssistantApi, PlanRevisionResponse, ReviewResponse, ReviewedTask } from './types.ts';
 
 export interface ApiClientOptions {
   readonly baseUrl: string;
@@ -34,7 +34,5 @@ export function createApiClient(opts: ApiClientOptions): AssistantApi {
       }),
     createPlanRevision: ({ runId, expectedRevision, idempotencyKey, tasks }: { runId: string; expectedRevision: number; idempotencyKey: string; tasks: readonly ReviewedTask[] }) =>
       post<PlanRevisionResponse>(`/v1/runs/${enc(runId)}/plan-revisions`, { expectedRevision, idempotencyKey, tasks }),
-    postClientReport: ({ taskId, report }: { taskId: string; report: ClientInferenceReport }) =>
-      post<{ reportId: string }>(`/v1/tasks/${enc(taskId)}/client-reports`, report),
   };
 }

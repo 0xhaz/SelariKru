@@ -36,7 +36,7 @@ describe('createApiClient', () => {
 
   it('a non-2xx response with no error body falls back to internal_error and the status text', async () => {
     stubFetch(500, undefined);
-    const r = await client().postClientReport({ taskId: 't-1', report: { kind: 'inference' } as never });
+    const r = await client().createPlanRevision({ runId: 'run-1', expectedRevision: 1, idempotencyKey: 'k', tasks: [] });
     expect(r).toMatchObject({ ok: false, status: 500, code: 'internal_error', message: 'Error' });
   });
 

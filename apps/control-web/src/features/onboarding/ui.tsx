@@ -1,7 +1,7 @@
 import { Children, cloneElement, createContext, isValidElement, useContext, useId, useState, type FormEvent, type ReactElement, type ReactNode, type RefObject } from 'react';
 import { Chip, toneGlyph, TONE_TEXT, type Tone } from '@selarikru/ui';
 import type { ExecutionChoice, ReadinessStatus } from '@selarikru/domain';
-import { SIGN_IN_CODES, type InferenceChoice } from './api.ts';
+import { SIGN_IN_CODES } from './api.ts';
 import { REAUTH_MESSAGE, type ReauthOutcome } from './reauth.ts';
 
 export const usd = (n: number): string => `$${n.toLocaleString('en-US', { minimumFractionDigits: n % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 })}`;
@@ -141,11 +141,4 @@ export const EXECUTION_TEXT: Readonly<Record<ExecutionChoice, { label: string; h
   local: { label: 'Local sandbox', hint: 'Workers run in a sandbox on a computer you connect. Your hardware does the work, and a local worker can still call a cloud model.' },
   cloud: { label: 'Cloud sandbox', hint: 'Workers run in a cloud sandbox. This needs a cloud runner and a policy grant for the destination.' },
   hybrid: { label: 'Local and cloud sandboxes', hint: 'Both are allowed. A local runner and a cloud runner must each be connected.' },
-};
-
-export const INFERENCE_TEXT: Readonly<Record<InferenceChoice, { label: string; hint: string }>> = {
-  ONLY_ON_DEVICE: { label: 'Device only', hint: 'The assistant never leaves this device. Blocked if the model is not ready.' },
-  PREFER_ON_DEVICE: { label: 'Device preferred', hint: 'Device first; cloud only when this source is approved for it.' },
-  ONLY_IN_CLOUD: { label: 'Cloud only', hint: 'A cloud model only. Needs approval for the source.' },
-  PREFER_IN_CLOUD: { label: 'Cloud preferred', hint: 'Cloud first; device if the cloud is unavailable and approved.' },
 };

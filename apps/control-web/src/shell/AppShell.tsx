@@ -79,8 +79,6 @@ export interface AppShellProps {
   readonly leaveDemoHref?: string;
   /** H9: the hosted demo tour. It offers Run locally, and no debug controls. */
   readonly hosted?: boolean;
-  /** H9 fix round 1 (I3): a development notice shown over the shell, such as the missing Firebase config. Null: none. */
-  readonly devNotice?: string | null;
 }
 
 /** One polite announcement per change of connection state or attention count. Heartbeats and ticks say nothing. */
@@ -114,7 +112,7 @@ function AssistantNotice({ leaveDemoHref }: { leaveDemoHref?: string | undefined
 let epochSeq = 0;
 const nextEpoch = (): number => (epochSeq += 1);
 
-export function AppShell({ store, mode, projectLabel, account, assistant, onboarding, devPanel, leaveDemoHref, playback = null, hosted = false, devNotice = null }: AppShellProps) {
+export function AppShell({ store, mode, projectLabel, account, assistant, onboarding, devPanel, leaveDemoHref, playback = null, hosted = false }: AppShellProps) {
   const route = useRoute();
   useEffect(applyTheme, []);
   // The font style is a per-browser choice (Settings, Project). theme-init.js applies it before first paint; this covers pages without it.
@@ -491,7 +489,6 @@ export function AppShell({ store, mode, projectLabel, account, assistant, onboar
           teamFold={<TeamFoldRegion status={panelStatus} open={foldOpen} onOpenChange={setFoldOpen} regionId={foldId} selectedId={workerId} onOpen={openWorker} mark={mark} />}
         />
         <ConnectionBanner connection={connection} />
-        {devNotice ? <p role="status" data-testid="dev-config-missing" className="z-50 mx-3 mt-3 border-2 border-ink bg-warning-tint px-3 py-1 text-[14px] font-semibold text-fg rounded-[4px] xl:fixed xl:left-1/2 xl:top-[calc(var(--header-h,74px)+26px)] xl:mx-0 xl:mt-0 xl:-translate-x-1/2">{devNotice}</p> : null}
         {panelWide ? <TeamPanelSide status={panelStatus} selectedId={workerId} onOpen={openWorker} mark={mark} below={hosted ? <RunLocallyCard /> : null} /> : null}
         {panelWide ? <ActivityFeed items={activity} nowMs={state.nowMs} stale={stale} /> : null}
       </div>

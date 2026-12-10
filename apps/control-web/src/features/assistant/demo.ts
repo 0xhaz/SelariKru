@@ -1,5 +1,5 @@
-import type { AssistantProposal } from '@selarikru/inference-firebase-web';
 import type { ProposalOperation } from '@selarikru/domain';
+import type { AssistantProposal } from './types.ts';
 
 /** Canned output for the Demo data mode. No model runs; the result is never evidence. */
 export function demoData(op: ProposalOperation, ids: readonly string[]): unknown {
@@ -11,23 +11,5 @@ export function demoData(op: ProposalOperation, ids: readonly string[]): unknown
 }
 
 export function demoProposal(op: ProposalOperation, ids: readonly string[]): AssistantProposal {
-  return {
-    trust: 'untrusted_proposal',
-    status: 'ok',
-    operation: op,
-    data: demoData(op, ids),
-    requestId: 'demo',
-    requestedMode: null,
-    observedSource: 'UNKNOWN',
-    rawInferenceSource: null,
-    model: { cloudModel: 'none', sdkVersion: 'none' },
-    timing: { totalMs: 0, firstOutputMs: null },
-    usage: { status: 'unavailable', inputTokens: null, outputTokens: null, totalTokens: null },
-    validation: { status: 'not_run', errors: [] },
-    payloadSha256: null,
-    allowedRequirementIds: [...ids],
-    blockedReason: null,
-    errorName: null,
-    errorCode: null,
-  };
+  return { trust: 'untrusted_proposal', status: 'ok', operation: op, data: demoData(op, ids), requestId: 'demo', allowedRequirementIds: [...ids] };
 }

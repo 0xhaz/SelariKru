@@ -28,14 +28,10 @@ export function firebaseConfigFromEnv(env: Env): FirebaseWebConfig | null {
 }
 
 /**
- * What a production build is missing. Every build needs the Firebase config. The hosted demo also needs the reCAPTCHA Enterprise site key (App Check guards the
- * free-tier quota for the whole judging period), and refuses an App Check debug token: none is ever put in a hosted build.
+ * What a production build is missing: every build, the real one and the hosted demo, needs the Firebase config (for Auth).
  */
-export function missingBuildEnv(env: Env, opts: { readonly hosted: boolean }): string[] {
-  const missing: string[] = FIREBASE_ENV_NAMES.filter((n) => !value(env, n));
-  if (opts.hosted && !value(env, 'VITE_RECAPTCHA_SITE_KEY')) missing.unshift('VITE_RECAPTCHA_SITE_KEY');
-  if (opts.hosted && value(env, 'VITE_APPCHECK_DEBUG_TOKEN')) missing.push('VITE_APPCHECK_DEBUG_TOKEN must not be set');
-  return missing;
+export function missingBuildEnv(env: Env): string[] {
+  return FIREBASE_ENV_NAMES.filter((n) => !value(env, n));
 }
 
 /** Fails a production build that lacks its env, loudly and before anything is bundled. */
@@ -44,7 +40,7 @@ export function hostedEnvGuard(env: Env, opts: { readonly hosted: boolean }): Pl
     name: 'selarikru-build-env',
     apply: 'build',
     buildStart() {
-      const missing = missingBuildEnv(env, opts);
+      const missing = missingBuildEnv(env);
       if (missing.length > 0) {
         throw new Error(`selarikru-build-env: the ${opts.hosted ? 'hosted demo' : 'production'} build needs ${missing.join(', ')}. Set them in the environment or a git-ignored .env file (names in .env.example).`);
       }

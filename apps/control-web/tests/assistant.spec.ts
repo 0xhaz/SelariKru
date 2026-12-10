@@ -23,6 +23,9 @@ const scan = async (page: Page) => {
 test('with no provider the form offers only demo output: no route or cloud controls, no model card, and it says no provider is connected', async ({ page }) => {
   await open(page);
   await expect(page.getByTestId('no-provider')).toHaveText('No AI provider connected. Settings › Providers.');
+  // The header describes the demo-only form, not a device or cloud choice.
+  await expect(page.getByRole('banner').or(page.locator('header')).first()).toContainText('Try drafting requirements and task plans on demo output');
+  await expect(page.locator('header').first()).not.toContainText(/device|cloud/i);
   const demo = page.getByRole('checkbox', { name: /Use demo output/ });
   await expect(demo).toBeChecked();
   await expect(demo).toBeDisabled();
@@ -44,18 +47,18 @@ test('fixture output visibly marked and excluded from evidence', async ({ page }
   await expect(page.getByRole('button', { name: 'Review with server' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Accept plan' })).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Handoff to workflow' })).toContainText('Demo data cannot be accepted');
+  await expect(page.getByRole('region', { name: 'Handoff to workflow' })).toContainText('reviewed by the server here, and becomes a plan revision only once you accept it');
   expect((await calls(page)).api).toHaveLength(0);
   await scan(page);
 });
 
-test('a restricted brief has no demo output, so with no provider it cannot be drafted, and nothing is held or sent', async ({ page }) => {
+test('a restricted brief has no demo output, so with no provider it cannot be drafted, and nothing is sent', async ({ page }) => {
   await open(page);
   await page.getByLabel('Brief', { exact: true }).selectOption('restricted-brief');
   await expect(page.getByRole('checkbox', { name: /Use demo output/ })).not.toBeChecked();
   await expect(page.getByTestId('demo-only-restricted')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Generate draft' })).toBeDisabled();
   await expect(page.getByRole('region', { name: 'Draft output' })).toContainText('No draft yet');
-  expect(await page.evaluate(() => (window as any).__hold.toJSON().held)).toBe(0);
   expect((await calls(page)).api).toHaveLength(0);
 });
 

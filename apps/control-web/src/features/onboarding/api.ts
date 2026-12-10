@@ -1,11 +1,15 @@
-import { AssistReviewResponseSchema, OnboardingListSchema, OnboardingViewSchema, type AssistReviewResponse, type BlueprintContent, type CostAssumptions, type CostLine, type ExecutionChoice, type FocusAnswers, type GoalAnswers, type GoalAssist, type OnboardingList, type OnboardingView, type SourceAnswers } from '@selarikru/domain';
+import { OnboardingListSchema, OnboardingViewSchema, type BlueprintContent, type CostAssumptions, type CostLine, type ExecutionChoice, type FocusAnswers, type GoalAnswers, type GoalAssist, type OnboardingList, type OnboardingView, type SourceAnswers } from '@selarikru/domain';
 import type { z } from 'zod';
 import type { ApiResult } from '../assistant/types.ts';
 
 export type { ApiResult } from '../assistant/types.ts';
 export type OwnerCostLine = Omit<CostLine, 'source'>;
 export interface Write { readonly idempotencyKey: string; readonly expectedRevision: number }
-export type InferenceChoice = NonNullable<OnboardingView['execution']>['inference'];
+/**
+ * V1: setup no longer asks where an assistant model runs. The server's execution step still requires the old `inference` field until T1.4 removes it at the
+ * source, so every save sends this one fixed value, here and nowhere else. It chooses nothing: no model runs in the browser.
+ */
+export const LEGACY_INFERENCE_FIELD: NonNullable<OnboardingView['execution']>['inference'] = 'PREFER_ON_DEVICE';
 
 /** Every onboarding write goes through the server, which owns the state. Results are validated before the screen uses them. */
 export interface OnboardingApi {
@@ -16,12 +20,11 @@ export interface OnboardingApi {
   createBlueprint(id: string, input: Write & { content?: BlueprintContent }): Promise<ApiResult<OnboardingView>>;
   acceptBlueprint(id: string, input: Write & { version: number }): Promise<ApiResult<OnboardingView>>;
   saveCostPlan(id: string, input: Write & { agentBudgetUsd: number | null; effort: readonly OwnerCostLine[]; production: readonly OwnerCostLine[]; agentUsage: readonly OwnerCostLine[]; assumptions: CostAssumptions }): Promise<ApiResult<OnboardingView>>;
-  saveExecution(id: string, input: Write & { execution: ExecutionChoice; inference: InferenceChoice }): Promise<ApiResult<OnboardingView>>;
+  saveExecution(id: string, input: Write & { execution: ExecutionChoice }): Promise<ApiResult<OnboardingView>>;
   saveConnection(id: string, input: Write & { repository: string; defaultBranch: string }): Promise<ApiResult<OnboardingView>>;
   runReadiness(id: string, input: { expectedRevision: number }): Promise<ApiResult<OnboardingView>>;
   activate(id: string, input: Write & { blueprintVersion: number }): Promise<ApiResult<OnboardingView>>;
   cancel(id: string, input: { expectedRevision: number }): Promise<ApiResult<OnboardingView>>;
-  reviewAssist(input: { envelope: { operation: string; status: string; data: unknown }; restricted?: boolean; projectId?: string; observed?: { source: 'ON_DEVICE' | 'IN_CLOUD' | 'UNKNOWN'; requestedMode: InferenceChoice | null } }): Promise<ApiResult<AssistReviewResponse>>;
 }
 
 const SIGN_IN_AGAIN = 'Your sign-in has expired, so this was not saved. Sign in again to continue.';
@@ -78,11 +81,10 @@ export function createOnboardingApi(opts: { baseUrl: string; getToken: () => Pro
     createBlueprint: (p, b) => send(v, `/v1/onboarding/${id(p)}/blueprints`, b),
     acceptBlueprint: (p, b) => send(v, `/v1/onboarding/${id(p)}/blueprint/accept`, b),
     saveCostPlan: (p, b) => send(v, `/v1/onboarding/${id(p)}/cost-plan`, b),
-    saveExecution: (p, b) => send(v, `/v1/onboarding/${id(p)}/execution`, b),
+    saveExecution: (p, b) => send(v, `/v1/onboarding/${id(p)}/execution`, { ...b, inference: LEGACY_INFERENCE_FIELD }),
     saveConnection: (p, b) => send(v, `/v1/onboarding/${id(p)}/connections`, b),
     runReadiness: (p, b) => send(v, `/v1/onboarding/${id(p)}/readiness`, b),
     activate: (p, b) => send(v, `/v1/onboarding/${id(p)}/activate`, b),
     cancel: (p, b) => send(v, `/v1/onboarding/${id(p)}/cancel`, b),
-    reviewAssist: (b) => send(AssistReviewResponseSchema, '/v1/onboarding/assist-review', b),
   };
 }

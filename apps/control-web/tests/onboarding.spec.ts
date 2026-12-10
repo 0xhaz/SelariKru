@@ -130,7 +130,7 @@ test.describe('behaviour', () => {
 
   test('a choice that adds cost lines returns to the cost plan', async ({ page }) => {
     const before = { ...configured, execution: null, connection: null };
-    const after = { ...before, execution: { execution: 'cloud', inference: 'PREFER_ON_DEVICE' }, costPlan: { ...costPlan, confirmed: false } };
+    const after = { ...before, execution: { ...configured.execution, execution: 'cloud' }, costPlan: { ...costPlan, confirmed: false } };
     await page.addInitScript((url) => { (window as unknown as { __scenario: unknown }).__scenario = { onboardingApi: { baseUrl: url } }; }, API);
     await page.route('**/mockapi/v1/onboarding**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(route.request().method() === 'POST' ? after : before) }));
     await page.goto('/tests/harness/index.html#/onboarding?id=proj_1');
@@ -314,14 +314,19 @@ test.describe('behaviour', () => {
   });
 });
 
-test('H7: where the assistant runs is disclosed progressively: the suggestion and one sentence first, the details behind Why?', async ({ page }) => {
+test('V1: the execution step asks only where workers run; the save still sends the server\'s fixed legacy field, chosen by no one', async ({ page }) => {
   await open(page, { ...configured, execution: null, connection: null }, '#/onboarding?id=proj_1');
   await expect(page.getByRole('heading', { name: 'Where should work happen?' })).toBeVisible();
-  await expect(page.getByTestId('inference-suggestion')).toHaveText("Suggested: Device preferred. Your text stays on this device while Gemini Nano is ready here. If it isn't, only text approved for the cloud goes to the cloud; restricted text never does.");
-  const why = page.getByTestId('inference-why');
-  await expect(why).not.toHaveAttribute('open');
-  await expect(why.getByText('Restricted text never goes to the cloud', { exact: false })).toBeHidden();
-  await why.getByText('Why?').click();
-  await expect(why.getByText('Restricted text never goes to the cloud', { exact: false })).toBeVisible();
-  await expect(page.getByRole('radio', { name: 'Device preferred' })).toBeVisible();
+  await expect(page.getByRole('radio')).toHaveCount(3);
+  await expect(page.getByRole('group', { name: 'Worker execution' })).toBeVisible();
+  await expect(page.getByText(/Assistant inference|where the assistant runs|Device preferred|Cloud preferred/i)).toHaveCount(0);
+  await expect(page.getByRole('complementary', { name: 'Project brief' })).not.toContainText('Assistant inference');
+  const sent = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/execution'));
+  await page.getByLabel(/Cloud sandbox/).check();
+  await page.getByRole('button', { name: 'Save and continue' }).click();
+  const body = (await sent).postDataJSON() as Record<string, unknown>;
+  expect(body).toMatchObject({ execution: 'cloud', expectedRevision: 3 });
+  // T1.4 removes the field from the server's request schema; until then the one fixed value in features/onboarding/api.ts is sent.
+  const { LEGACY_INFERENCE_FIELD } = await page.evaluate(async () => await import('/src/features/onboarding/api.ts' as string) as { LEGACY_INFERENCE_FIELD: string });
+  expect(body['inference']).toBe(LEGACY_INFERENCE_FIELD);
 });

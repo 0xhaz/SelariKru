@@ -59,6 +59,6 @@ export default function DemoRoot() {
   const leave = new URL(window.location.href);
   leave.search = '';
   return (
-    <AppShell store={store} mode="mock" projectLabel={project.name} assistant={null} onboarding={<OnboardingView api={demoOnboarding} adapter={null} hold={null} mode="mock" leaveDemoHref={leave.href} />} leaveDemoHref={leave.href} playback={playback} devPanel={<DevPanel session={session} fixtureId={project.fixtureId} onFixture={changeFixture} onRestart={store.getState().restart} playback={playback} />} />
+    <AppShell store={store} mode="mock" projectLabel={project.name} assistant={null} onboarding={<OnboardingView api={demoOnboarding} mode="mock" leaveDemoHref={leave.href} />} leaveDemoHref={leave.href} playback={playback} devPanel={<DevPanel session={session} fixtureId={project.fixtureId} onFixture={changeFixture} onRestart={store.getState().restart} playback={playback} />} />
   );
 }

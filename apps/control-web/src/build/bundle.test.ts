@@ -7,14 +7,13 @@ import { build } from 'vite';
 import { CONTENT_SECURITY_POLICY } from './csp.ts';
 
 /**
- * H9: the hosted demo's bundle, built for real with placeholder env (never a real key, id or site key). It must hold no demo SDK, no App Check debug token
- * code of ours, no web API key, and no env value it does not use.
+ * H9: the hosted demo's bundle, built for real with placeholder env (never a real key or id). It must hold no demo SDK, no Firebase AI or App Check code, no web
+ * API key, and no env value it does not use.
  */
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const PLACEHOLDER: Record<string, string> = {
   VITE_FIREBASE_API_KEY: 'placeholder-api-key', VITE_FIREBASE_AUTH_DOMAIN: 'placeholder.example.invalid', VITE_FIREBASE_PROJECT_ID: 'placeholder-project',
   VITE_FIREBASE_STORAGE_BUCKET: 'placeholder.example.invalid', VITE_FIREBASE_MESSAGING_SENDER_ID: '000000000000', VITE_FIREBASE_APP_ID: '1:000000000000:web:placeholder',
-  VITE_RECAPTCHA_SITE_KEY: 'placeholder-site-key',
   // An env value the hosted demo does not use: it must not be inlined.
   VITE_AUTH_EMULATOR_URL: 'http://canary-unused.example.invalid',
 };
@@ -38,7 +37,7 @@ const files = (dir: string): string[] => readdirSync(dir, { recursive: true, wit
 const text = (dir: string): string => files(dir).map((f) => readFileSync(f, 'utf8')).join('\n');
 
 describe('H9: the hosted demo bundle', () => {
-  it('has the real SDK and demo data, and none of: the demo SDK, our debug-token code, a web API key, the live root, an unused env value', async () => {
+  it('has demo data, and none of: the demo SDK, Firebase AI or App Check, a web API key, the live root, an unused env value', async () => {
     const all = text(await buildWith('hosted', PLACEHOLDER));
     // Demo data and the hosted root are in it.
     expect(all).toContain('healthy-parallel-work');
@@ -46,8 +45,8 @@ describe('H9: the hosted demo bundle', () => {
     // The demo SDK (removed in V1) is not: none of its canned answers.
     expect(all).not.toContain('Demo brief: the task as written');
     expect(all).not.toContain('demo-proposal.ts');
-    // Our App Check debug-token switch is not (the SDK itself only reads the global, which nothing here sets).
-    expect(all).not.toMatch(/FIREBASE_APPCHECK_DEBUG_TOKEN\s*=[^=]/);
+    // V1: no model runs in the browser, so the Firebase AI Logic SDK (and the App Check it brought) is not bundled.
+    expect(all).not.toContain('firebasevertexai.googleapis.com');
     // No web API key literal (a redaction pattern for one is not a key).
     expect(all).not.toMatch(/AIza[0-9A-Za-z_-]{35}/);
     // No live root, no Auth Emulator, and no env value the build does not read.
@@ -65,8 +64,7 @@ describe('H9: the hosted demo bundle', () => {
 
   it('fails without its env', async () => {
     const empty = Object.fromEntries(Object.keys(PLACEHOLDER).map((k) => [k, '']));
-    await expect(buildWith('hosted', { ...empty })).rejects.toThrow(/VITE_RECAPTCHA_SITE_KEY|VITE_FIREBASE_API_KEY/);
-    await expect(buildWith('hosted', { ...PLACEHOLDER, VITE_RECAPTCHA_SITE_KEY: '' })).rejects.toThrow(/VITE_RECAPTCHA_SITE_KEY/);
+    await expect(buildWith('hosted', { ...empty })).rejects.toThrow(/VITE_FIREBASE_API_KEY/);
     await expect(buildWith('hosted', { ...PLACEHOLDER, VITE_FIREBASE_APP_ID: '' })).rejects.toThrow(/VITE_FIREBASE_APP_ID/);
   }, 240_000);
 

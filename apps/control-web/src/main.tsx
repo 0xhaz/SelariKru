@@ -3,8 +3,8 @@ import { createRoot } from 'react-dom/client';
 import { RouteBoundary } from './shell/ErrorBoundary.tsx';
 import './index.css';
 
-// H9: the hosted demo (pnpm build:hosted) is its own root: demo data, with every AI call through the real Firebase AI Logic SDK. A build-time constant, so the real
-// build has no hosted root and the hosted build has no live root.
+// H9: the hosted demo (pnpm build:hosted) is its own root: demo data, with no AI provider. A build-time constant, so the real build has no hosted root and the
+// hosted build has no live root.
 const HostedRoot = import.meta.env.VITE_HOSTED_DEMO === '1' ? lazy(() => import('./shell/HostedRoot.tsx')) : null;
 // Demo data is opt-in (`?demo`) and exists only in dev builds: in a production build the flag is false and this import is never emitted.
 const DemoRoot = import.meta.env.DEV && import.meta.env.VITE_HOSTED_DEMO !== '1' ? lazy(() => import('./shell/DemoRoot.tsx')) : null;

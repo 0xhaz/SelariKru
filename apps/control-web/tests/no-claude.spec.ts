@@ -1,7 +1,7 @@
 /**
  * H9 fix round 1 (H1): with coding workers off (the hackathon build, and so the demo and the hosted demo), nothing on screen says Claude, Anthropic or Codex
- * does the work. Accepted changes are applied with no model; every AI step runs through Firebase AI Logic. The one Settings line about the switched-off
- * integrations is the only mention allowed.
+ * does the work. Accepted changes are applied with no model, and no AI provider is connected. The one Settings line about the switched-off integrations is
+ * the only mention allowed.
  */
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 
-const ALLOWED = 'Worker integrations (Claude Code, MCP) are outside Firebase AI Logic and are off in this build.';
+const ALLOWED = 'Worker integrations (Claude Code, MCP) are off in this build.';
 const BANNED = /claude|anthropic|codex/i;
 
 async function words(page: Page): Promise<string> {
@@ -78,8 +78,8 @@ test('H9 fix round 2: every other view on demo data (Boards, PRs, Pipeline, Acti
 });
 
 /**
- * H9 fix round 2: the hosted root itself, built (vite build --mode hosted, placeholder env only) and served by vite preview on a port of its own. Its AI calls
- * would need a real project; this checks only what is on screen.
+ * H9 fix round 2: the hosted root itself, built (vite build --mode hosted, placeholder env only) and served by vite preview on a port of its own. This checks
+ * only what is on screen.
  */
 test.describe('the hosted demo build', () => {
   test.describe.configure({ mode: 'serial' });
@@ -90,7 +90,6 @@ test.describe('the hosted demo build', () => {
     ...process.env, NODE_ENV: 'production',
     VITE_FIREBASE_API_KEY: 'placeholder-api-key', VITE_FIREBASE_AUTH_DOMAIN: 'placeholder.example.invalid', VITE_FIREBASE_PROJECT_ID: 'placeholder-project',
     VITE_FIREBASE_STORAGE_BUCKET: 'placeholder.example.invalid', VITE_FIREBASE_MESSAGING_SENDER_ID: '000000000000', VITE_FIREBASE_APP_ID: '1:000000000000:web:placeholder',
-    VITE_RECAPTCHA_SITE_KEY: 'placeholder-site-key',
   };
   let dir = '';
   let server: ChildProcess | null = null;

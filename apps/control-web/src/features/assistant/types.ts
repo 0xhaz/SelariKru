@@ -1,12 +1,19 @@
-import type { AssistRequest, AssistantProposal, Readiness } from '@selarikru/inference-firebase-web';
+import type { ProposalOperation } from '@selarikru/domain';
 
-/** The adapter surface the UI uses. FirebaseHybridAssistantAdapter satisfies it; tests inject a fake. */
-export interface AssistantPort {
-  draftBrief(req: AssistRequest): Promise<AssistantProposal>;
-  suggestCriteria(req: AssistRequest): Promise<AssistantProposal>;
-  draftTaskPlan(req: AssistRequest): Promise<AssistantProposal>;
-  getReadiness(): Promise<Readiness>;
-  downloadModel(onProgress: (fraction: number) => void): Promise<void>;
+/**
+ * V1: the Assistant's own proposal types, re-homed from the removed browser inference package and trimmed to what the demo-only form and the review and handoff
+ * screens read. No route, source, model or timing field: no model runs in the browser.
+ */
+export type ProposalStatus = 'ok' | 'invalid' | 'error';
+
+/** A draft, untrusted until a person accepts it. `data` is checked by the proposal checks (`validateProposal`) before anything shows it. */
+export interface AssistantProposal {
+  readonly trust: 'untrusted_proposal';
+  readonly status: ProposalStatus;
+  readonly operation: ProposalOperation;
+  readonly data: unknown;
+  readonly requestId: string;
+  readonly allowedRequirementIds: readonly string[];
 }
 
 export type ApiResult<T> =
@@ -35,14 +42,6 @@ export interface PlanRevisionResponse {
   readonly taskIds: readonly string[];
 }
 
-/** Route, source and model labels only. Never prompt text or output. */
-export interface ClientInferenceReport {
-  readonly kind: 'inference';
-  readonly mode: 'ONLY_ON_DEVICE' | 'PREFER_ON_DEVICE' | 'ONLY_IN_CLOUD' | 'PREFER_IN_CLOUD';
-  readonly observedSource: 'on_device' | 'in_cloud' | 'unknown';
-  readonly model?: string;
-}
-
 /** Calls the authenticated owner makes. The implementation attaches the owner token. */
 export interface AssistantApi {
   reviewProposal(a: {
@@ -51,5 +50,4 @@ export interface AssistantApi {
     acknowledgedIssuePaths?: readonly string[];
   }): Promise<ApiResult<ReviewResponse>>;
   createPlanRevision(a: { runId: string; expectedRevision: number; idempotencyKey: string; tasks: readonly ReviewedTask[] }): Promise<ApiResult<PlanRevisionResponse>>;
-  postClientReport(a: { taskId: string; report: ClientInferenceReport }): Promise<ApiResult<{ reportId: string }>>;
 }

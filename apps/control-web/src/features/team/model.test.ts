@@ -428,7 +428,7 @@ describe('model assignment', () => {
   it('labels Claude Code as not used when coding workers are off (H5/H6), and says nothing when they are on', () => {
     const base = snapshotOf({ tasks: [task('a', { role: 'backend' })] });
     const off = buildTeam({ ...base, modelCatalog: { ...base.modelCatalog, codingWorkers: 'off' as const } }, NOW, NOW).assignments;
-    expect(off.codingWorkersNote).toBe('Claude Code: Not used in the hackathon build (outside Firebase AI Logic). Every AI step runs in the browser through Firebase AI Logic, and an accepted change is applied with no model. These assignments take effect only if Claude Code workers are turned on.');
+    expect(off.codingWorkersNote).toBe('Claude Code: Not used in the hackathon build (outside Firebase AI Logic). No AI provider is connected, and an accepted change is applied with no model. These assignments take effect only if Claude Code workers are turned on.');
     expect(buildTeam({ ...base, modelCatalog: { ...base.modelCatalog, codingWorkers: 'claude_code' as const } }, NOW, NOW).assignments.codingWorkersNote).toBeNull();
   });
 

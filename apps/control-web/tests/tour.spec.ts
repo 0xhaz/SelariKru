@@ -55,7 +55,7 @@ test('the tour runs end to end on demo data, by keyboard, each step on the real 
   await expect(ring).toBeVisible();
   // V1 (T1.2b): no step runs or names an AI call, and no step needs an AI provider.
   await expect(tour.getByTestId('no-provider')).toHaveCount(0);
-  await expect(tour).not.toContainText(/Gemini|Nano|cloud|offline/i);
+  await expect(tour).not.toContainText(/cloud|offline|AI call/i);
   await tour.getByRole('button', { name: 'Finish' }).focus();
   await page.keyboard.press('Enter');
   await expect(tour).toHaveCount(0);
