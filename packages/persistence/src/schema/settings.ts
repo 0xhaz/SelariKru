@@ -1,7 +1,6 @@
-import { check, foreignKey, integer, jsonb, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
+import { check, integer, jsonb, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { scope, tstz } from './common.ts';
-import { projects } from './projects.ts';
 
 /**
  * Columns shared by run and runner settings. `desired` is what the owner saved, at `desired_revision`; `effective` is what the enforcer has acknowledged,
@@ -29,7 +28,7 @@ export const runSettings = pgTable(
   { ...scope(), runId: text('run_id').notNull(), ...settingColumns() },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.projectId, t.runId, t.field] }),
-    check('run_settings_field', sql`field IN ('paused', 'budget_limit_usd', 'allowed_paths', 'cloud_eligible', 'route_policy', 'auto_delegate', 'web_research', 'pm_display_name')`),
+    check('run_settings_field', sql`field IN ('paused', 'budget_limit_usd', 'allowed_paths', 'cloud_eligible', 'auto_delegate', 'pm_display_name')`),
     check('run_settings_enforcer', sql`enforcer IN ('server', 'runner')`),
   ],
 );
@@ -45,21 +44,6 @@ export const runnerSettings = pgTable(
     primaryKey({ columns: [t.tenantId, t.runnerId, t.field] }),
     check('runner_settings_field', sql`field IN ('enabled', 'slots', 'display_name', 'role')`),
     check('runner_settings_enforcer', sql`enforcer IN ('server', 'runner')`),
-  ],
-);
-
-/**
- * A task's own settings: today only its route policy override. The server enforces it (it serves the effective policy to the browser adapter), so `effective` follows
- * `desired` in the save. `run_id` is the run the task belonged to at the save, for the change's event. A value is a mode or null (cleared), never text.
- */
-export const taskSettings = pgTable(
-  'task_settings',
-  { ...scope(), taskId: text('task_id').notNull(), runId: text('run_id').notNull(), ...settingColumns() },
-  (t) => [
-    primaryKey({ columns: [t.tenantId, t.projectId, t.taskId, t.field] }),
-    foreignKey({ columns: [t.tenantId, t.projectId], foreignColumns: [projects.tenantId, projects.projectId] }),
-    check('task_settings_field', sql`field IN ('route_override')`),
-    check('task_settings_enforcer', sql`enforcer IN ('server', 'runner')`),
   ],
 );
 

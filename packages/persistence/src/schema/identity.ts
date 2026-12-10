@@ -1,4 +1,4 @@
-import { boolean, check, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, unique } from 'drizzle-orm/pg-core';
+import { boolean, check, foreignKey, integer, jsonb, pgTable, primaryKey, text, unique } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { createdAt, detail, scope, tstz } from './common.ts';
 import { projects } from './projects.ts';
@@ -75,25 +75,3 @@ export const taskCommands = pgTable(
   ],
 );
 
-/** Browser-reported metadata. Always untrusted: nothing reads this table to decide task state, policy or verification. */
-export const clientReports = pgTable(
-  'client_reports',
-  {
-    ...scope(),
-    reportId: text('report_id').notNull(),
-    subjectKind: text('subject_kind').notNull(),
-    subjectId: text('subject_id').notNull(),
-    kind: text('kind').notNull(),
-    trust: text('trust').notNull().default('untrusted'),
-    payload: jsonb('payload').$type<Record<string, unknown>>().notNull(),
-    reportedBy: text('reported_by').notNull(),
-    createdAt: createdAt(),
-  },
-  (t) => [
-    primaryKey({ columns: [t.tenantId, t.projectId, t.reportId] }),
-    foreignKey({ columns: [t.tenantId, t.projectId], foreignColumns: [projects.tenantId, projects.projectId] }),
-    check('client_reports_untrusted', sql`${t.trust} = 'untrusted'`),
-    /** A task's route history and its latest route record, without a scan of the project's reports. */
-    index('client_reports_route_lookup').on(t.tenantId, t.projectId, t.kind, t.subjectId, t.createdAt),
-  ],
-);

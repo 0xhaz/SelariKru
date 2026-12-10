@@ -14,4 +14,3 @@ export * from './skills.ts';
 export * from './product.ts';
 export * from './checkpoints.ts';
 export * from './proposals.ts';
-export * from './ai-checkpoints.ts';

@@ -218,14 +218,11 @@ describe('key behaviours', () => {
     expect((await activate(noChecker, body)).status).toBe(409);
     expect(await countRuns(v.projectId)).toBe(0);
 
-    // A client cannot report its own results: unknown fields are refused, and client reports are never read.
+    // A client cannot report its own results: unknown fields are refused.
     const forged = await post(noChecker.app, `/v1/onboarding/${v.projectId}/readiness`, { expectedRevision: body.revision, checks: [{ id: 'checkout_present', status: 'passed' }] });
     expect(forged.status).toBe(400);
     const claimed = await post(noChecker.app, `/v1/onboarding/${v.projectId}/readiness`, { expectedRevision: body.revision, status: 'ready' });
     expect(claimed.status).toBe(400);
-    await t.db.insert(schema.clientReports).values({ tenantId: TENANT, projectId: 'proj_demo_local', reportId: 'r1', subjectKind: 'project', subjectId: v.projectId, kind: 'readiness', payload: { passed: true }, reportedBy: 'x' });
-    const still = (await check(noChecker, body)).body;
-    expect(still.state).toBe('readiness_check');
   });
 });
 

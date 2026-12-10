@@ -296,10 +296,11 @@ describe('bounded autonomy', () => {
 });
 
 describe('v1 run_settings rows of removed fields', () => {
-  it('stored route_policy and web_research rows do not break the snapshot and are not exposed', async () => {
+  it('migration 0043 deleted them and the table refuses new ones; the snapshot exposes neither field', async () => {
     await seedTask(t.db, specFor('t1'));
     const row = (field: string, desired: unknown) => ({ tenantId: TENANT, projectId: PROJECT, runId: RUN, field, desired: desired as never, desiredRevision: 1, effective: desired as never, effectiveRevision: 1, enforcer: 'server', updatedBy: 'o', updatedAt: new Date() });
-    await t.db.insert(schema.runSettings).values([row('route_policy', 'PREFER_IN_CLOUD'), row('web_research', true), row('auto_delegate', false)]);
+    for (const removed of [row('route_policy', 'PREFER_IN_CLOUD'), row('web_research', true)]) await expect(t.db.insert(schema.runSettings).values(removed)).rejects.toThrow();
+    await t.db.insert(schema.runSettings).values(row('auto_delegate', false));
     const res = await get(h.app, `/v1/projects/${PROJECT}/snapshot`);
     expect(res.status).toBe(200);
     expect(res.body.settings.filter((x: any) => x.scope === 'run').map((x: any) => x.field)).toEqual(['auto_delegate']);

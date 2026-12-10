@@ -606,8 +606,8 @@ export function pendingOnEveryone(recent: readonly { runnerId: string; ack: numb
 export async function loadSettingsView(tx: Executor, tenantId: string, projectId: string, now: Date): Promise<{ settings: SettingView[]; everyone: Pending }> {
   const recentRows = await recentRunners(tx, tenantId, now);
   const everyone = pendingOnEveryone(recentRows);
-  // v1-parse shim (T1.4c): v1 rows of a removed field (the run's route policy and web research grant) stay in `run_settings` until T1.5 deletes them. They are not
-  // settings any more, so they are left out rather than shown under a field the view no longer has. v1 task-scope rows (`task_settings`) are not read at all.
+  // v1-parse shim (T1.4c): migration 0043 deletes v1 rows of a removed field (the run's route policy and web research grant). They are not settings any more, so
+  // any such row is left out rather than shown under a field the view no longer has. Task-scope settings were removed in v2.
   const runRows = (await tx.select().from(schema.runSettings).where(and(eq(schema.runSettings.tenantId, tenantId), eq(schema.runSettings.projectId, projectId))).orderBy(asc(schema.runSettings.runId), asc(schema.runSettings.field)))
     .filter((r) => (RUN_SETTING_FIELDS as readonly string[]).includes(r.field));
   const runnerRows = await tx.select().from(schema.runnerSettings).where(eq(schema.runnerSettings.tenantId, tenantId)).orderBy(asc(schema.runnerSettings.runnerId), asc(schema.runnerSettings.field));
