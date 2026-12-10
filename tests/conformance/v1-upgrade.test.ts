@@ -102,6 +102,11 @@ describe('a v1 database after migration 0043', () => {
       expect(codingAgentLabel(a.assignment!, null)).toBe(LEGACY_APPLY_LABEL);
       expect(v.tasks['t1']).toMatchObject({ status: 'failed', activeAttemptId: null });
       expect(v.runs[RUN]).not.toHaveProperty('routePolicy');
+      // The removed run settings are gone; the kept one is served.
+      const runSettings = v.settings.filter((x) => x.scope === 'run' && x.key === RUN);
+      expect(runSettings.map((x) => x.field)).toEqual(['budget_limit_usd']);
+      expect(runSettings[0]).toMatchObject({ desired: 50, effective: 50 });
+      expect(JSON.stringify(v.settings)).not.toMatch(/route_policy|web_research/);
     } finally {
       await h.app.close();
     }

@@ -306,4 +306,21 @@ describe('v1 run_settings rows of removed fields', () => {
     expect(res.body.settings.filter((x: any) => x.scope === 'run').map((x: any) => x.field)).toEqual(['auto_delegate']);
     expect(JSON.stringify(res.body)).not.toMatch(/route_policy|web_research/);
   });
+
+  it('a v1 row still stored (the server can start before `pnpm migrate` runs 0043) does not break the settings view and is not exposed', async () => {
+    await seedTask(t.db, specFor('t1'));
+    const row = (field: string, desired: unknown) => ({ tenantId: TENANT, projectId: PROJECT, runId: RUN, field, desired: desired as never, desiredRevision: 1, effective: desired as never, effectiveRevision: 1, enforcer: 'server', updatedBy: 'o', updatedAt: new Date() });
+    // The table as it was at 0042: its CHECK still allowed the two removed fields.
+    await t.db.execute(sql`ALTER TABLE run_settings DROP CONSTRAINT run_settings_field`);
+    try {
+      await t.db.insert(schema.runSettings).values([row('route_policy', 'PREFER_IN_CLOUD'), row('web_research', true), row('auto_delegate', false)]);
+      const res = await get(h.app, `/v1/projects/${PROJECT}/snapshot`);
+      expect(res.status).toBe(200);
+      expect(res.body.settings.filter((x: any) => x.scope === 'run').map((x: any) => x.field)).toEqual(['auto_delegate']);
+      expect(JSON.stringify(res.body)).not.toMatch(/route_policy|web_research/);
+    } finally {
+      await t.db.execute(sql`DELETE FROM run_settings WHERE field IN ('route_policy', 'web_research')`);
+      await t.db.execute(sql`ALTER TABLE run_settings ADD CONSTRAINT run_settings_field CHECK (field IN ('paused', 'budget_limit_usd', 'allowed_paths', 'cloud_eligible', 'auto_delegate', 'pm_display_name'))`);
+    }
+  });
 });

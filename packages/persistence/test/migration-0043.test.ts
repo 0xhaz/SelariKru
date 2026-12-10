@@ -96,7 +96,9 @@ describe('migration 0043: a v1 database upgrades', () => {
     for (const removed of ['route_policy', 'web_research']) {
       await expect(insert(removed)).rejects.toSatisfy((e: { cause?: { code?: string; constraint_name?: string } }) => e.cause?.code === '23514' && e.cause.constraint_name === 'run_settings_field');
     }
-    for (const kept of ['paused', 'allowed_paths', 'cloud_eligible', 'auto_delegate']) await insert(kept);
+    // Every value the CHECK kept is still accepted (budget_limit_usd is the seeded row that stayed).
+    for (const kept of ['paused', 'allowed_paths', 'cloud_eligible', 'auto_delegate', 'pm_display_name']) await insert(kept);
+    expect((await db.execute(sql`SELECT field FROM run_settings ORDER BY field`)).map((r) => r['field'])).toEqual(['allowed_paths', 'auto_delegate', 'budget_limit_usd', 'cloud_eligible', 'paused', 'pm_display_name']);
 
     const [attempt] = await db.execute(sql`SELECT model_route, model_provider, model_id, assignment_source, outcome FROM attempts WHERE attempt_id = 'a1'`);
     expect(attempt).toEqual({ model_route: 'none', model_provider: 'selarikru', model_id: 'apply-proposal', assignment_source: 'proposal', outcome: 'failed' });
