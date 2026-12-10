@@ -214,7 +214,5 @@ export function ownerTurnLabelAfter(label: 'internal' | 'restricted', outcome: P
   return outcome.kind === 'result' && outcome.result.locked ? 'restricted' : label;
 }
 
-/** Fix round 2 (M-c): what the delegation POST carries: each assignment as the call gave it, without its reason (the prose stays in this tab). */
-export function delegationAssignments(items: readonly Record<string, unknown>[]): Record<string, unknown>[] {
-  return items.map((a) => Object.fromEntries(Object.entries(a).filter(([k]) => k !== 'why')));
-}
+// Moved to features/owner (T1.2b).
+export { delegationAssignments } from '../owner/commands.ts';

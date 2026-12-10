@@ -74,6 +74,8 @@ import { pmConversation } from '../features/pm/PmPanel.tsx';
 import type { AgentActionKind } from '../features/hybrid/model.ts';
 import { HybridProvider, useInFlight, useOnline, type HybridValue } from '../features/hybrid/context.tsx';
 import { DEFAULT_BROWSER, workerRouteText } from '../features/hybrid/model.ts';
+import { OwnerProvider, type OwnerValue } from '../features/owner/context.tsx';
+import { createOwnerCommands } from '../features/owner/commands.ts';
 
 export interface AccountInfo {
   readonly label: string;
@@ -398,6 +400,11 @@ export function AppShell({ store, mode, projectLabel, account, assistant, onboar
     projectId: state.projectId, snapshot, live: connection === 'live', mode, execute: state.execute, refresh: state.refresh, resync: state.resync, agents,
     browser: { ...DEFAULT_BROWSER, online: online && onlineNow }, handover: state.handover, checkpoints: engine,
   }), [state.projectId, snapshot, connection, mode, state.execute, state.refresh, state.resync, agents, online, onlineNow, state.handover, engine]);
+  // The owner's commands (no model in any of them): Action items' Assign reads them.
+  const ownerValue = useMemo((): OwnerValue => ({
+    projectId: state.projectId, snapshot, live: connection === 'live', mode, execute: state.execute, refresh: state.refresh, resync: state.resync, handover: state.handover,
+    commands: state.agentSource ? createOwnerCommands(state.projectId, state.agentSource) : null,
+  }), [state.projectId, snapshot, connection, mode, state.execute, state.refresh, state.resync, state.handover, state.agentSource]);
   // A new store is a new projection (another fixture or project, or the demo loop starting over): the office treats it as a fresh start (round 2).
   const epoch = useMemo(() => nextEpoch(), [store]);
   const world = useMemo((): OfficeWorld | null => {
@@ -592,6 +599,7 @@ export function AppShell({ store, mode, projectLabel, account, assistant, onboar
   ) : null;
 
   return (
+    <OwnerProvider value={ownerValue}>
     <HybridProvider value={hybrid}>
     <div className="relative min-h-screen">
       <div ref={chromeRef}>
@@ -653,6 +661,7 @@ export function AppShell({ store, mode, projectLabel, account, assistant, onboar
       ) : null}
     </div>
     </HybridProvider>
+    </OwnerProvider>
   );
 }
 

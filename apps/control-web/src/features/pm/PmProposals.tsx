@@ -3,7 +3,7 @@ import { buttonPrimary, buttonQuiet } from '@selarikru/ui';
 import { DataSourceException } from '@selarikru/view-protocol';
 import { CommandNotSent } from '../../shell/projection-store.ts';
 import { NOT_SENT_MESSAGE } from '../decisions/copy.ts';
-import { useHybrid } from '../hybrid/context.tsx';
+import { useOwner } from '../owner/context.tsx';
 import { pmRefusal } from './copy.ts';
 import { pmProposals, proposalRows } from './proposals.ts';
 
@@ -12,17 +12,17 @@ import { pmProposals, proposalRows } from './proposals.ts';
  * as the PM's (the server may still refuse it, and says why); Dismiss drops the proposal. Nothing is assigned until you choose.
  */
 export function PmProposals() {
-  const h = useHybrid();
+  const h = useOwner();
   const items = pmProposals((s) => s.items);
   const rows = proposalRows(h?.snapshot ?? null, items);
   const [busy, setBusy] = useState<string | null>(null);
   const [said, setSaid] = useState<Record<string, string>>({});
   if (rows.length === 0) return null;
   async function assign(id: string, runId: string, planRevision: number, taskId: string, workerId: string): Promise<void> {
-    if (!h?.agents?.assign) return;
+    if (!h?.commands?.assign) return;
     setBusy(id);
     try {
-      const r = await h.agents.assign(runId, { planRevision, assignments: [{ taskId, workerId }] });
+      const r = await h.commands.assign(runId, { planRevision, assignments: [{ taskId, workerId }] });
       if (r.applied.length > 0) { pmProposals.getState().dismiss(id); h.refresh(); }
       else setSaid((s) => ({ ...s, [id]: `Not assigned. ${pmRefusal(r.refused[0]?.reason ?? 'unknown')}` }));
     } catch (e) {
@@ -43,7 +43,7 @@ export function PmProposals() {
             <p className="text-sm text-muted">{r.why} It is a proposal: nothing changes until you assign it.</p>
             {said[r.id] ? <p role="status" className="text-sm text-warning">{said[r.id]}</p> : null}
             <div className="mt-2 flex flex-wrap gap-2">
-              <button type="button" className={buttonPrimary} disabled={busy !== null || !h?.agents?.assign} title={!h?.agents?.assign ? 'This source cannot assign tasks.' : undefined}
+              <button type="button" className={buttonPrimary} disabled={busy !== null || !h?.commands?.assign} title={!h?.commands?.assign ? 'This source cannot assign tasks.' : undefined}
                 onClick={() => void assign(r.id, r.runId, r.planRevision, r.taskId, r.workerId)}>Assign{busy === r.id ? ' · Sending' : ''}</button>
               <button type="button" className={buttonQuiet} disabled={busy !== null} onClick={() => pmProposals.getState().dismiss(r.id)}>Dismiss</button>
             </div>

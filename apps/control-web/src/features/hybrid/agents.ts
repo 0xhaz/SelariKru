@@ -2,7 +2,8 @@ import { sha256Hex, type AcceptedProposal, type AiCheckpointResume, type AiCheck
 import type { CheckpointEngine, ChainOutcome } from '../checkpoints/engine.ts';
 import { connectivity, isOnline } from '../checkpoints/connectivity.ts';
 import { effectiveStep } from './model.ts';
-import type { TaskFacts } from './facts.ts';
+import type { TaskFacts } from '../owner/facts.ts';
+import { createOwnerCommands } from '../owner/commands.ts';
 import { AgentCatalog, FirebaseHybridAssistantAdapter, type AssistantSdk } from '@selarikru/inference-firebase-web';
 import type { DelegationReceipt, DelegationRequest, OwnerDelegationRequest, PmPlanAcceptReceipt, PmPlanAcceptRequest, AuthorizedViewCommand, CommandReceipt, CriteriaRevisionRequest, CriteriaRevisionResult, EngineeringDataSource, ProjectViewSnapshot, ProposalAcceptReceipt, TaskAgentContext, TaskRouteRead } from '@selarikru/view-protocol';
 import { runAgentStep, type AgentRunOutcome, type AgentRunRequest } from './runner.ts';
@@ -106,6 +107,7 @@ export function createAgents(opts: CreateAgentsOptions): AgentsPort | null {
     if (!receipt.accepted) throw new Error('the route record was not accepted');
   };
   const catalog = new AgentCatalog(adapter, { reportRoute });
+  const owner = createOwnerCommands(projectId, source);
   let calls: InFlightCall[] = [];
   let next = 1;
   const listeners = new Set<(c: readonly InFlightCall[]) => void>();
@@ -128,23 +130,23 @@ export function createAgents(opts: CreateAgentsOptions): AgentsPort | null {
       listeners.add(fn);
       return () => void listeners.delete(fn);
     },
-    reviseCriteria: source.reviseTaskCriteria ? (request) => source.reviseTaskCriteria!(projectId, request) : null,
+    // The owner's commands, moved to features/owner (T1.2b). The patch accept and its state still take this agent's result here.
+    reviseCriteria: owner.reviseCriteria,
     // `round`: 1 for the first accept; each accept again after a failed apply is the next round, with its own key. The same round's key again reads the proposal as it is now.
-    acceptPatch: source.acceptPatchProposal ? async (outcome, round) => {
+    acceptPatch: owner.acceptPatch ? async (outcome, round) => {
       const proposal = acceptedFrom(outcome);
       if (proposal === null) throw new Error('proposal_not_acceptable: this result cannot be accepted');
-      return source.acceptPatchProposal!(projectId, proposal, `accept-${proposal.proposalId}-${round}`);
+      return owner.acceptPatch!(proposal, round);
     } : null,
-    proposalState: source.getProposalState ? (outcome) => source.getProposalState!(projectId, outcome.context.taskId, outcome.result.proposal.requestId) : null,
+    proposalState: owner.proposalState ? (outcome) => owner.proposalState!(outcome.context.taskId, outcome.result.proposal.requestId) : null,
     async facts(taskId) {
       if (!source.getTaskContextSize) throw new Error('this source cannot size a task\'s input');
       const read = await getTaskRoute(projectId, taskId);
-      const size = await source.getTaskContextSize(projectId, taskId, effectiveStep(read.route, null).destination);
-      return { hasChange: size.hasChange, inputChars: size.inputChars };
+      return owner.facts(taskId, effectiveStep(read.route, null).destination);
     },
-    delegate: source.delegate ? (runId, request) => source.delegate!(projectId, runId, request) : null,
-    assign: source.assign ? (runId, request) => source.assign!(projectId, runId, request) : null,
-    acceptPlan: source.acceptPmPlan ? (runId, request) => source.acceptPmPlan!(projectId, runId, request) : null,
+    delegate: owner.delegate,
+    assign: owner.assign,
+    acceptPlan: owner.acceptPlan,
     async pm(req) {
       const callId = next++;
       // H12: one PM turn is one checkpoint: the owner's question with its label, then the reply with its label.

@@ -2,7 +2,7 @@ import type { ProposalData, ProposalValidation } from '@selarikru/domain';
 import { blockedExplanation } from './labels.ts';
 import type { ResultMeta } from './store.ts';
 import { Chip, btnQuiet, mono } from './ui.tsx';
-import { PERSON_ACCEPTS, proposalAttribution } from '../hybrid/model.ts';
+import { PERSON_ACCEPTS, proposalAttribution } from '../owner/model.ts';
 
 function Data({ data }: { data: ProposalData }) {
   return (

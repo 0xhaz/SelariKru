@@ -6,7 +6,8 @@ import { hrefFor } from '../../shell/route.ts';
 import type { AgentsOutcome } from './agents.ts';
 import { hybridResults, resultKey, useHybrid, useHybridResults, type HybridValue } from './context.tsx';
 import { AGENT_ACTIONS, PERSON_ACCEPTS, omissionText, proposalAttribution, PATCH_ACCEPT_CONSEQUENCE, STATUS_TEXT, acceptBlocker, actionAvailability, effectiveStep, acceptRoundFor, filesNoteText, patchAcceptBlocker, patchAcceptRefusal, patchReceiptText, reaskNote, refusalText, replanConfirm, revisionRefusal, stepRoute, suggestionFor, type AgentActionKind } from './model.ts';
-import { loadFactsWithRetry, type TaskFacts } from './facts.ts';
+import { loadFactsWithRetry, type TaskFacts } from '../owner/facts.ts';
+import { prBodies, usePrBodies } from '../owner/pr-body.ts';
 import { resumedText } from '../checkpoints/model.ts';
 import { ConfirmDialog } from '../decisions/ConfirmDialog.tsx';
 import { approvalStateAt } from '@selarikru/view-protocol';
@@ -341,17 +342,17 @@ function PatchProposal({ h, task, data, outcome }: { h: HybridValue; task: TaskV
 
 function PrProposal({ task, title, body, locked, routeRecordId }: { task: TaskView; title: string; body: string; locked: boolean; routeRecordId: string | null }) {
   const id = useId();
-  const field = useHybridResults((s) => s.prBody[task.runId]);
+  const field = usePrBodies((s) => s.prBody[task.runId]);
   return (
     <div className="space-y-1.5">
       <p className="font-medium text-fg">{title}</p>
       <p className="whitespace-pre-wrap text-fg">{body}</p>
-      <button type="button" className={buttonQuiet} disabled={locked} onClick={() => hybridResults.getState().setPrBody(task.runId, `${title}\n\n${body}`, routeRecordId !== null ? { taskId: task.taskId, routeRecordId } : undefined)}>Use as PR description</button>
+      <button type="button" className={buttonQuiet} disabled={locked} onClick={() => prBodies.getState().setPrBody(task.runId, `${title}\n\n${body}`, routeRecordId !== null ? { taskId: task.taskId, routeRecordId } : undefined)}>Use as PR description</button>
       {locked ? <p className="text-sm text-muted" data-testid="pr-locked">This text came from restricted data. It stays on this device, so it is not used as a pull request description.</p> : null}
       {field !== undefined ? (
         <div>
           <label htmlFor={`${id}-pr`} className="block text-sm font-medium text-fg">Pull request description</label>
-          <textarea id={`${id}-pr`} data-testid="pr-body" className="mt-1 w-full rounded-chip border border-line-strong bg-bg p-2 text-fg" rows={5} value={field} onChange={(e) => hybridResults.getState().setPrBody(task.runId, e.target.value)} />
+          <textarea id={`${id}-pr`} data-testid="pr-body" className="mt-1 w-full rounded-chip border border-line-strong bg-bg p-2 text-fg" rows={5} value={field} onChange={(e) => prBodies.getState().setPrBody(task.runId, e.target.value)} />
           <p className="text-sm text-muted" data-testid="pr-body-note">Kept in this tab for run {task.runId}. Opening the draft pull request from Action items sends it as the description, with secrets removed, ahead of the verified results.</p>
         </div>
       ) : null}

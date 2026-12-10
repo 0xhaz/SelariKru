@@ -9,7 +9,7 @@ import { ActionControl, DecisionCard } from './DecisionCard.tsx';
 import { CHANGED_NOT_SENT_MESSAGE, GONE_NOT_SENT_MESSAGE, NETWORK_MESSAGE, NOT_SENT_MESSAGE, outcomeMessage, rejectionView } from './copy.ts';
 import { CHANGED_ON_SCREEN, holdActions, useChangedCards } from './useChangedCards.ts';
 import { confirmIsStale, withPrBody, type DecisionAction, type DecisionCardModel, type DecisionsModel } from './model.ts';
-import { hybridResults } from '../hybrid/context.tsx';
+import { prBodies } from '../owner/pr-body.ts';
 
 type CommandAction = Extract<DecisionAction, { kind: 'command' }>;
 
@@ -165,7 +165,7 @@ export function DecisionsView({ connection, error, model, failure, confirmedAt, 
     const idempotencyKey = keys.current.get(keyId) ?? `decision-${crypto.randomUUID()}`;
     keys.current.set(keyId, idempotencyKey);
     // The pull request description chosen in a task's AI actions goes with the open request (H5).
-    const command = withPrBody({ ...action.intent, idempotencyKey } as AuthorizedViewCommand, hybridResults.getState().prBody, hybridResults.getState().prBodyFrom);
+    const command = withPrBody({ ...action.intent, idempotencyKey } as AuthorizedViewCommand, prBodies.getState().prBody, prBodies.getState().prBodyFrom);
     // The next item in the order shown: what workers ask first, then the rest.
     const shown = cards ? [...cards.filter((c) => FROM_WORKERS.has(c.kind)), ...cards.filter((c) => !FROM_WORKERS.has(c.kind))] : [];
     const index = shown.findIndex((c) => c.id === card.id);

@@ -1,4 +1,4 @@
-import { refusalText } from '../hybrid/model.ts';
+import { refusalText } from '../owner/model.ts';
 
 /** Plain words for what the Project Manager's calls and assignments can be refused with (H11). */
 const REFUSAL: Readonly<Record<string, string>> = {

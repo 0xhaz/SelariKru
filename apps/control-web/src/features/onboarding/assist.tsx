@@ -4,7 +4,7 @@ import { errorCodeOf, type AssistantProposal, type RestrictedDraftHold } from '@
 import type { AssistReviewResponse, GoalAssist } from '@selarikru/domain';
 import { Chip, buttonQuiet } from '@selarikru/ui';
 import { POLICY_HINT, POLICY_LABEL, MODES } from '../assistant/labels.ts';
-import { proposalAttribution } from '../hybrid/model.ts';
+import { proposalAttribution } from '../owner/model.ts';
 import type { AssistantPort } from '../assistant/types.ts';
 import type { OnboardingApi } from './api.ts';
 import { Notice } from './ui.tsx';

@@ -2,8 +2,7 @@ import { createContext, useContext, useEffect, useState } from 'react';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { useStore } from 'zustand';
 import type { AuthorizedViewCommand, CommandReceipt, ProjectViewSnapshot } from '@selarikru/view-protocol';
-import { CommandNotSent, type HandoverPort } from '../../shell/projection-store.ts';
-import { NETWORK_MESSAGE, NOT_SENT_MESSAGE, rejectionView } from '../decisions/copy.ts';
+import type { HandoverPort } from '../../shell/projection-store.ts';
 import type { AgentsOutcome, AgentsPort, InFlightCall } from './agents.ts';
 import type { CheckpointEngine } from '../checkpoints/engine.ts';
 import type { AgentActionKind, BrowserInputs } from './model.ts';
@@ -56,23 +55,8 @@ export function useInFlight(agents: AgentsPort | null): readonly InFlightCall[] 
   return calls;
 }
 
-export type SendResult = { readonly ok: true } | { readonly ok: false; readonly text: string };
-
-/** Sends one owner command and says what happened in words. A refusal that means the screen was stale asks for a fresh snapshot. */
-export async function sendCommand(h: Pick<HybridValue, 'execute' | 'resync' | 'refresh'>, intent: Omit<AuthorizedViewCommand, 'idempotencyKey'>): Promise<SendResult> {
-  try {
-    const receipt = await h.execute({ ...intent, idempotencyKey: `h4-${crypto.randomUUID()}` } as AuthorizedViewCommand);
-    if (receipt.accepted) {
-      h.refresh();
-      return { ok: true };
-    }
-    const v = rejectionView(receipt.rejection);
-    if (v.changed) h.resync();
-    return { ok: false, text: v.text };
-  } catch (e) {
-    return { ok: false, text: e instanceof CommandNotSent ? NOT_SENT_MESSAGE : NETWORK_MESSAGE };
-  }
-}
+// Moved to features/owner (T1.2b).
+export { sendCommand, type SendResult } from '../owner/context.tsx';
 
 // ---- results, held in memory only ---------------------------------------------------------------------------------------------
 
@@ -83,28 +67,19 @@ export type StepResult =
 
 export interface HybridResults {
   readonly results: Readonly<Record<string, StepResult>>;
-  /** The pull request description field, per run: filled from an accepted proposal, then the owner's to edit. */
-  readonly prBody: Readonly<Record<string, string>>;
-  /** Where each run's description came from, when an agent wrote it: the task and its call's route record, which the server judges before sending it (fix round 4). */
-  readonly prBodyFrom: Readonly<Record<string, { readonly taskId: string; readonly routeRecordId: string }>>;
   set(key: string, r: StepResult | null): void;
-  /** `from`: the agent call it came from; omitted to keep the one already set (the owner editing the agent's text). */
-  setPrBody(runId: string, body: string, from?: { readonly taskId: string; readonly routeRecordId: string }): void;
 }
 
 export const resultKey = (taskId: string, kind: AgentActionKind): string => `${taskId}|${kind}`;
 
 export const hybridResults: StoreApi<HybridResults> = createStore<HybridResults>()((set) => ({
   results: {},
-  prBody: {},
-  prBodyFrom: {},
   set: (key, r) => set((s) => {
     const next = { ...s.results };
     if (r === null) delete next[key];
     else next[key] = r;
     return { results: next };
   }),
-  setPrBody: (runId, body, from) => set((s) => ({ prBody: { ...s.prBody, [runId]: body }, prBodyFrom: from ? { ...s.prBodyFrom, [runId]: from } : s.prBodyFrom })),
 }));
 
 export const useHybridResults = <T,>(pick: (s: HybridResults) => T): T => useStore(hybridResults, pick);
