@@ -614,16 +614,40 @@ describe('fix round 1', () => {
     expect(r.body.error.message).toBe('This project has started, so its setup can no longer change.');
   });
 
-  it('the assistant answer is held to the recorded route', async () => {
+  it('V2: the assistant answer is no longer held to a recorded route', async () => {
     const h = harness();
     const v = await toExecution(h);
     const saved = (await write(h, v.projectId, 'execution', { execution: 'local', inference: 'ONLY_ON_DEVICE' }, v.revision)).body;
     const envelope = { operation: 'draftBrief', status: 'ok', data: { summary: 'A queue', acceptanceCriteria: [{ requirementId: 'AC-1', text: 'Works' }] } };
-    const wrong = await post(h.app, '/v1/onboarding/assist-review', { envelope, projectId: saved.projectId, observed: { source: 'IN_CLOUD', requestedMode: 'ONLY_ON_DEVICE' } });
-    expect(wrong.status).toBe(422);
-    expect(wrong.body.error.code).toBe('route_not_recorded');
-    expect((await post(h.app, '/v1/onboarding/assist-review', { envelope, projectId: saved.projectId })).status).toBe(422);
-    expect((await post(h.app, '/v1/onboarding/assist-review', { envelope, projectId: saved.projectId, observed: { source: 'ON_DEVICE', requestedMode: 'ONLY_ON_DEVICE' } })).status).toBe(200);
+    expect((await post(h.app, '/v1/onboarding/assist-review', { envelope, projectId: saved.projectId, observed: { source: 'IN_CLOUD', requestedMode: 'ONLY_ON_DEVICE' } })).status).toBe(200);
+    expect((await post(h.app, '/v1/onboarding/assist-review', { envelope, projectId: saved.projectId })).status).toBe(200);
+  });
+
+  describe('the execution step without `inference` (V2)', () => {
+    it('accepts a save that omits it, and the view parses with no inference', async () => {
+      const h = harness();
+      const v = await toExecution(h);
+      const r = await write(h, v.projectId, 'execution', { execution: 'local' }, v.revision);
+      expect(r.status).toBe(200);
+      expect(r.body.execution).toEqual({ execution: 'local' });
+      expect(OnboardingViewSchema.safeParse(r.body).success).toBe(true);
+    });
+
+    it('leaves a stored v1 value and the readiness pass as they are, on a re-save or another choice', async () => {
+      const h = harness();
+      const v = await configuredWithRunner(h);
+      expect(v.execution).toEqual({ execution: 'local', inference: 'PREFER_ON_DEVICE' });
+      expect(OnboardingViewSchema.safeParse(v).success).toBe(true);
+      const ready = (await check(h, v)).body;
+      expect(ready.readiness).not.toBeNull();
+      const again = await write(h, v.projectId, 'execution', { execution: 'local' }, ready.revision);
+      expect(again.status).toBe(200);
+      expect(again.body.revision).toBe(ready.revision);
+      expect(again.body.execution).toEqual({ execution: 'local', inference: 'PREFER_ON_DEVICE' });
+      expect(again.body.readiness).toEqual(ready.readiness);
+      const other = (await write(h, v.projectId, 'execution', { execution: 'hybrid' }, again.body.revision)).body;
+      expect(other.execution).toEqual({ execution: 'hybrid', inference: 'PREFER_ON_DEVICE' });
+    });
   });
 
   it('records where applied assistant wording came from', async () => {

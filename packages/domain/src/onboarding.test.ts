@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { CRITERION_DESCRIPTIONS } from './evidence.ts';
 import {
-  BlueprintContentSchema, COST_REFERENCES, CostLineSchema, ONBOARDING_STATES, advanceOnboarding, blueprintFromAnswers, costPlanFor, ledgerTotals, pilotAttemptCapUsd, pilotCriteriaProblem, routeHonoursRecorded, TEMPLATE_CATALOG, templateSupport,
+  BlueprintContentSchema, COST_REFERENCES, OnboardingViewSchema, SetupSnapshotSchema, CostLineSchema, ONBOARDING_STATES, advanceOnboarding, blueprintFromAnswers, costPlanFor, ledgerTotals, pilotAttemptCapUsd, pilotCriteriaProblem, TEMPLATE_CATALOG, templateSupport,
   type CostLine, type OnboardingAnswers,
 } from './onboarding.ts';
 
@@ -212,11 +212,13 @@ describe('cost plan', () => {
   });
 });
 
-describe('assistant route', () => {
-  it('honours the recorded mode', () => {
-    expect(routeHonoursRecorded('ONLY_ON_DEVICE', 'ONLY_ON_DEVICE', 'ON_DEVICE')).toBe(true);
-    expect(routeHonoursRecorded('ONLY_ON_DEVICE', 'ONLY_ON_DEVICE', 'UNKNOWN')).toBe(false);
-    expect(routeHonoursRecorded('ONLY_ON_DEVICE', 'PREFER_IN_CLOUD', 'ON_DEVICE')).toBe(false);
-    expect(routeHonoursRecorded('PREFER_ON_DEVICE', 'PREFER_ON_DEVICE', 'IN_CLOUD')).toBe(true);
+describe('v1 `inference` leftovers', () => {
+  it('a stored v1 setup snapshot and a view that carry `inference` still parse, and so do ones without it', () => {
+    const snap = { blueprintVersion: 1, execution: 'local', inference: 'ONLY_ON_DEVICE', agentBudgetUsd: 25, repository: 'a/b', defaultBranch: 'main', baseSha: null };
+    expect(SetupSnapshotSchema.parse(snap).inference).toBe('ONLY_ON_DEVICE');
+    expect(SetupSnapshotSchema.parse({ ...snap, inference: null }).inference).toBeNull();
+    const exec = OnboardingViewSchema.shape.execution;
+    expect(exec.parse({ execution: 'local', inference: 'PREFER_IN_CLOUD' })).toEqual({ execution: 'local', inference: 'PREFER_IN_CLOUD' });
+    expect(exec.parse({ execution: 'local' })).toEqual({ execution: 'local' });
   });
 });

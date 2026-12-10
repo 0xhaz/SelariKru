@@ -569,7 +569,7 @@ export async function eventRunFor(tx: Executor, tenantId: string, projectId: str
 
 // ---- snapshot ----------------------------------------------------------------------------------------------------
 
-export type SettingState = 'applied' | 'applying' | 'waiting_for_runner' | 'waiting_for_runner_update' | 'locked';
+export type SettingState = 'applied' | 'applying' | 'waiting_for_runner' | 'waiting_for_runner_update';
 
 export interface SettingView {
   readonly scope: 'run' | 'runner';

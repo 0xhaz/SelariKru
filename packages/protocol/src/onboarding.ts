@@ -30,7 +30,7 @@ export const SaveCostPlanRequestSchema = z.strictObject({
   agentUsage: z.array(OwnerCostLine).max(20),
   assumptions: CostAssumptionsSchema,
 });
-export const SaveExecutionRequestSchema = z.strictObject({ ...ownerWrite, execution: ExecutionChoiceSchema, inference: z.enum(INFERENCE_CHOICES) });
+export const SaveExecutionRequestSchema = z.strictObject({ ...ownerWrite, execution: ExecutionChoiceSchema, inference: z.enum(INFERENCE_CHOICES).optional() });
 /** No token, key, password or path field exists. The checkout is the deployment's own, read from its configuration. */
 export const SaveConnectionRequestSchema = z.strictObject({
   ...ownerWrite,

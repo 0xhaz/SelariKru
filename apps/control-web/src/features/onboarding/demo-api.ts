@@ -1,5 +1,5 @@
 import { advanceOnboarding, blueprintFromAnswers, costPlanFor, templateSupport, type BlueprintContent, type CostAssumptions, type LedgerKey, type OnboardingView } from '@selarikru/domain';
-import { inferenceToSend, type ApiResult, type OnboardingApi } from './api.ts';
+import type { ApiResult, OnboardingApi } from './api.ts';
 
 const REASON = 'Demo mode never runs a real check, so this could not be confirmed.';
 const fail = (message: string): ApiResult<never> => ({ ok: false, status: 409, code: 'demo_data', message });
@@ -41,7 +41,7 @@ export function createDemoOnboardingApi(): OnboardingApi {
     },
     acceptBlueprint: async (id) => { const v = get(id); return save({ ...v, state: moved(v, 'blueprint_accepted'), blueprint: v.blueprint && { ...v.blueprint, accepted: true } }); },
     saveCostPlan: async (id, b) => { const v = get(id); return save({ ...v, costPlan: planFor(v, b.agentBudgetUsd, b.assumptions) }); },
-    saveExecution: async (id, b) => { const v = get(id); return save({ ...v, execution: { execution: b.execution, inference: inferenceToSend(b.recordedInference) } }); },
+    saveExecution: async (id, b) => { const v = get(id); return save({ ...v, execution: { execution: b.execution, ...(v.execution?.inference !== undefined ? { inference: v.execution.inference } : {}) } }); },
     saveConnection: async (id, b) => { const v = get(id); return save({ ...v, connection: { repository: b.repository, defaultBranch: b.defaultBranch } }); },
     runReadiness: async (id) => {
       const v = get(id);

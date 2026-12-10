@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { roleAttemptShares } from '@selarikru/workflow';
-import { BlueprintContentSchema, EXECUTION_CHOICES, pilotAttemptCapUsd, pilotCriteriaProblem, FocusAnswersSchema, GoalAnswersSchema, GoalAssistSchema, SetupSnapshotSchema, SourceAnswersSchema, NO_HARNESS_CATALOG, advanceOnboarding, blueprintFromAnswers, canonicalJson, costPlanFor, routeHonoursRecorded, templateSupport, validateProposal, type BlueprintContent, type CostAssumptions, type CostLine, type ExecutionChoice, type OnboardingEvent, type OnboardingState, type SetupSnapshot } from '@selarikru/domain';
+import { BlueprintContentSchema, EXECUTION_CHOICES, pilotAttemptCapUsd, pilotCriteriaProblem, FocusAnswersSchema, GoalAnswersSchema, GoalAssistSchema, SetupSnapshotSchema, SourceAnswersSchema, NO_HARNESS_CATALOG, advanceOnboarding, blueprintFromAnswers, canonicalJson, costPlanFor, templateSupport, validateProposal, type BlueprintContent, type CostAssumptions, type CostLine, type ExecutionChoice, type OnboardingEvent, type OnboardingState, type SetupSnapshot } from '@selarikru/domain';
 import { recordOnboardingOperation, schema, withTx, type Executor, type Tx } from '@selarikru/persistence';
 import type { Policy } from '@selarikru/policy';
 import {
@@ -172,7 +172,7 @@ export function registerOnboardingRoutes(app: FastifyInstance, ctx: AppContext):
       blueprint: blueprintRow && content ? { version: blueprintRow.version, accepted: row.acceptedBlueprintVersion === blueprintRow.version, origin: blueprintRow.origin as 'controller' | 'owner', contentSha256: blueprintRow.contentSha256, createdAt: blueprintRow.createdAt.toISOString(), content } : null,
       template: tracks ? (() => { const v = templateSupport(tracks); return { executable: v.executable, unsupported: [...v.unsupported] }; })() : null,
       costPlan: plan ? { agentBudgetUsd: plan.agentBudgetUsd, assumptions: plan.assumptions, ledgers: { build_effort: { lines: [...plan.ledgers.build_effort.lines], totals: plan.ledgers.build_effort.totals }, production: { lines: [...plan.ledgers.production.lines], totals: plan.ledgers.production.totals }, agent_usage: { lines: [...plan.ledgers.agent_usage.lines], totals: plan.ledgers.agent_usage.totals } }, confirmed: row.costConfirmedForVersion !== null && row.costConfirmedForVersion === row.currentBlueprintVersion } : null,
-      execution: execution ? { execution, inference: row.execution!['inference'] as NonNullable<OnboardingView['execution']>['inference'] } : null,
+      execution: execution ? { execution, ...(row.execution!['inference'] !== undefined ? { inference: row.execution!['inference'] as NonNullable<NonNullable<OnboardingView['execution']>['inference']> } : {}) } : null,
       connection: asConnection(row),
       readiness: pass ? { blueprintVersion: pass.blueprintVersion, outcome: pass.outcome as 'ready' | 'blocked', checkedAt: pass.checkedAt.toISOString(), baseSha: pass.baseSha, snapshot: SetupSnapshotSchema.safeParse(pass.snapshot).data ?? null, checks: pass.checks as NonNullable<OnboardingView['readiness']>['checks'] } : null,
       firstRunId: row.firstRunId,
@@ -304,7 +304,10 @@ export function registerOnboardingRoutes(app: FastifyInstance, ctx: AppContext):
 
   step('execution', SaveExecutionRequestSchema, async (tx, row, body) => {
     const state = requireConfigurable(row);
-    const execution = { execution: body.execution, inference: body.inference };
+    // V2: `inference` is a v1 leftover. A save that omits it keeps whatever the row already recorded (never cleared), so readiness is not disturbed by it.
+    const kept = inferenceOf(row);
+    const inference = body.inference ?? kept ?? undefined;
+    const execution = { execution: body.execution, ...(inference !== undefined ? { inference } : {}) };
     if (row.execution !== null && canonicalJson(execution) === canonicalJson(row.execution)) return;
     // Only a change that alters the cost lines needs the plan looked at again.
     const inputs = costInputs(row);
@@ -461,12 +464,7 @@ export function registerOnboardingRoutes(app: FastifyInstance, ctx: AppContext):
     ownerOf(req);
     const body = parseBody(AssistReviewRequestSchema, req.body);
     if (body.restricted === true) throw new AppError(422, 'restricted_stays_on_device', 'A draft made from restricted text stays on your device, so it cannot be applied here.');
-    // Once a project has a recorded route, an answer that came by another one is not looked at.
-    if (body.projectId !== undefined) {
-      const row = await requireOnboarding(db, tenantId, body.projectId);
-      const recorded = inferenceOf(row);
-      if (recorded !== null && (!body.observed || !routeHonoursRecorded(recorded, body.observed.requestedMode, body.observed.source))) throw new AppError(422, 'route_not_recorded', 'This answer did not come by the route you recorded for this project, so it was not used.');
-    }
+    if (body.projectId !== undefined) await requireOnboarding(db, tenantId, body.projectId);
     if (body.envelope.status !== 'ok' || body.envelope.operation !== 'draftBrief') throw new AppError(422, 'proposal_not_acceptable', 'This proposal cannot be used.', { reason: body.envelope.status === 'ok' ? 'wrong_operation' : `status_${body.envelope.status}` });
     const v = validateProposal(body.envelope.data, { operation: 'draftBrief', allowedRequirementIds: [...ASSIST_CRITERIA_IDS], forbiddenMandatoryScope: [] });
     if (v.status === 'rejected' || v.data === null || !('summary' in v.data)) throw new AppError(422, 'proposal_rejected', 'The proposal failed validation.', v.issues.map((i) => ({ kind: i.kind, path: i.path, message: i.message })));

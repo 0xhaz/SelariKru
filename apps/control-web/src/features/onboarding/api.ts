@@ -5,16 +5,6 @@ import type { ApiResult } from '../assistant/types.ts';
 export type { ApiResult } from '../assistant/types.ts';
 export type OwnerCostLine = Omit<CostLine, 'source'>;
 export interface Write { readonly idempotencyKey: string; readonly expectedRevision: number }
-type RecordedInference = NonNullable<OnboardingView['execution']>['inference'];
-/**
- * V1: setup no longer asks where an assistant model runs. The server's execution step still requires the old `inference` field until T1.4 removes it at the
- * source. A save sends back the value the setup already recorded, so re-saving an older setup changes nothing on the server (and does not reset readiness);
- * a setup with none recorded gets this fixed value. It chooses nothing: no model runs in the browser.
- */
-export const LEGACY_INFERENCE_FIELD: RecordedInference = 'PREFER_ON_DEVICE';
-/** The `inference` value a save sends: the recorded one, else the fixed one. Decided here only. */
-export const inferenceToSend = (recorded: RecordedInference | null | undefined): RecordedInference => recorded ?? LEGACY_INFERENCE_FIELD;
-
 /** Every onboarding write goes through the server, which owns the state. Results are validated before the screen uses them. */
 export interface OnboardingApi {
   list(): Promise<ApiResult<OnboardingList>>;
@@ -24,8 +14,7 @@ export interface OnboardingApi {
   createBlueprint(id: string, input: Write & { content?: BlueprintContent }): Promise<ApiResult<OnboardingView>>;
   acceptBlueprint(id: string, input: Write & { version: number }): Promise<ApiResult<OnboardingView>>;
   saveCostPlan(id: string, input: Write & { agentBudgetUsd: number | null; effort: readonly OwnerCostLine[]; production: readonly OwnerCostLine[]; agentUsage: readonly OwnerCostLine[]; assumptions: CostAssumptions }): Promise<ApiResult<OnboardingView>>;
-  /** `recordedInference`: the setup's recorded `execution.inference`, if any. It is sent back unchanged; it is never chosen here. */
-  saveExecution(id: string, input: Write & { execution: ExecutionChoice; recordedInference?: RecordedInference | null }): Promise<ApiResult<OnboardingView>>;
+  saveExecution(id: string, input: Write & { execution: ExecutionChoice }): Promise<ApiResult<OnboardingView>>;
   saveConnection(id: string, input: Write & { repository: string; defaultBranch: string }): Promise<ApiResult<OnboardingView>>;
   runReadiness(id: string, input: { expectedRevision: number }): Promise<ApiResult<OnboardingView>>;
   activate(id: string, input: Write & { blueprintVersion: number }): Promise<ApiResult<OnboardingView>>;
@@ -86,7 +75,7 @@ export function createOnboardingApi(opts: { baseUrl: string; getToken: () => Pro
     createBlueprint: (p, b) => send(v, `/v1/onboarding/${id(p)}/blueprints`, b),
     acceptBlueprint: (p, b) => send(v, `/v1/onboarding/${id(p)}/blueprint/accept`, b),
     saveCostPlan: (p, b) => send(v, `/v1/onboarding/${id(p)}/cost-plan`, b),
-    saveExecution: (p, { recordedInference, ...b }) => send(v, `/v1/onboarding/${id(p)}/execution`, { ...b, inference: inferenceToSend(recordedInference) }),
+    saveExecution: (p, b) => send(v, `/v1/onboarding/${id(p)}/execution`, b),
     saveConnection: (p, b) => send(v, `/v1/onboarding/${id(p)}/connections`, b),
     runReadiness: (p, b) => send(v, `/v1/onboarding/${id(p)}/readiness`, b),
     activate: (p, b) => send(v, `/v1/onboarding/${id(p)}/activate`, b),

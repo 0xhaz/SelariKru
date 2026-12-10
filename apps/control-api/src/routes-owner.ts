@@ -346,10 +346,10 @@ export function registerOwnerRoutes(app: FastifyInstance, ctx: AppContext): void
     const result = await withTx(db, async (tx) => {
       // The candidate and the scheduler lock come before the run row `persist` takes: the claim poll holds the scheduler lock and a ready task's status row, then takes the run row.
       const stale = await lockBeforeRunRow(tx, runScope, staleSha);
-      const once = persist(tx, stale);
+      const write = persist(tx, stale);
       return body.idempotencyKey === undefined
-        ? once()
-        : idempotent(tx, { tenantId: config.tenantId, projectId, key: `plan.revise:${run.runId}:${body.idempotencyKey}` }, fingerprint(body), once);
+        ? write()
+        : idempotent(tx, { tenantId: config.tenantId, projectId, key: `plan.revise:${run.runId}:${body.idempotencyKey}` }, fingerprint(body), write);
     });
     return reply.code(201).send(result);
   });

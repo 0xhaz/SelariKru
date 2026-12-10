@@ -367,14 +367,6 @@ export const SetupSnapshotSchema = z.strictObject({
 });
 export type SetupSnapshot = z.infer<typeof SetupSnapshotSchema>;
 
-/** Whether an assistant answer came by the route recorded for this project. A preference allows either side; an `only` needs that side, so an unknown source does not count. */
-export function routeHonoursRecorded(recorded: (typeof INFERENCE_CHOICES)[number], requested: string | null, observed: string): boolean {
-  if (requested !== recorded) return false;
-  if (recorded === 'ONLY_ON_DEVICE') return observed === 'ON_DEVICE';
-  if (recorded === 'ONLY_IN_CLOUD') return observed === 'IN_CLOUD';
-  return true;
-}
-
 export const READINESS_CHECK_IDS = ['template_supported', 'stack_certified', 'checkout_present', 'repository_identity', 'repository_reachable', 'base_commit', 'runner_enrolled', 'runner_has_project', 'cloud_destination', 'pipeline_drivers', 'policy_loaded', 'budget_limit'] as const;
 export type ReadinessCheckId = (typeof READINESS_CHECK_IDS)[number];
 export type ReadinessStatus = 'passed' | 'failed' | 'unknown';
@@ -424,7 +416,7 @@ export const OnboardingViewSchema = z.strictObject({
   blueprint: z.strictObject({ version: z.number().int(), accepted: z.boolean(), origin: z.enum(['controller', 'owner']), contentSha256: z.string(), createdAt: z.string(), content: BlueprintContentSchema }).nullable(),
   template: z.strictObject({ executable: z.boolean(), unsupported: z.array(z.strictObject({ track: ProjectTrackSchema, reason: z.string() })) }).nullable(),
   costPlan: OnboardingCostPlanViewSchema.nullable(),
-  execution: z.strictObject({ execution: z.enum(EXECUTION_CHOICES), inference: z.enum(INFERENCE_CHOICES) }).nullable(),
+  execution: z.strictObject({ execution: z.enum(EXECUTION_CHOICES), inference: z.enum(INFERENCE_CHOICES).optional() }).nullable(),
   connection: z.strictObject({ repository: z.string(), defaultBranch: z.string() }).nullable(),
   readiness: z.strictObject({ blueprintVersion: z.number().int(), outcome: z.enum(['ready', 'blocked']), checkedAt: z.string(), baseSha: z.string().nullable(), snapshot: SetupSnapshotSchema.nullable(), checks: z.array(ReadinessCheckViewSchema) }).nullable(),
   firstRunId: z.string().nullable(),

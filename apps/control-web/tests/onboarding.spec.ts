@@ -2,8 +2,6 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { base, blueprint, configured, costPlan, failed, ready } from './onboarding-fixtures.ts';
 import { ORIGIN } from './origin.ts';
-import { INFERENCE_CHOICES } from '@selarikru/domain';
-import { LEGACY_INFERENCE_FIELD } from '../src/features/onboarding/api.ts';
 
 const API = `${ORIGIN}/mockapi`;
 const SHOT_DIR = process.env['T61_SHOT_DIR'];
@@ -328,18 +326,16 @@ test('V1: the execution step asks only where workers run; the save still sends t
   await page.getByRole('button', { name: 'Save and continue' }).click();
   const body = (await sent).postDataJSON() as Record<string, unknown>;
   expect(body).toMatchObject({ execution: 'cloud', expectedRevision: 3 });
-  // T1.4 removes the field from the server's request schema; until then the one fixed value in features/onboarding/api.ts is sent.
-  const { LEGACY_INFERENCE_FIELD } = await page.evaluate(async () => await import('/src/features/onboarding/api.ts' as string) as { LEGACY_INFERENCE_FIELD: string });
-  expect(body['inference']).toBe(LEGACY_INFERENCE_FIELD);
+  expect(body).not.toHaveProperty('inference');
 });
 
-test('T1.2d fix: re-saving Execution for a setup that recorded another inference value sends that value back unchanged', async ({ page }) => {
-  const recorded = INFERENCE_CHOICES.find((c) => c !== LEGACY_INFERENCE_FIELD)!;
-  await open(page, { ...configured, connection: null, execution: { execution: 'local', inference: recorded } }, '#/onboarding?id=proj_1');
+test('re-saving Execution for a setup that recorded an inference value does not send one', async ({ page }) => {
+  await open(page, { ...configured, connection: null, execution: { execution: 'local', inference: 'ONLY_ON_DEVICE' } }, '#/onboarding?id=proj_1');
   await page.getByRole('navigation', { name: 'Setup steps' }).getByRole('button', { name: 'Execution', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Where should work happen?' })).toBeVisible();
   const sent = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/execution'));
   await page.getByRole('button', { name: 'Save and continue' }).click();
-  expect((await sent).postDataJSON()).toMatchObject({ execution: 'local', inference: recorded });
-  expect((await sent).postDataJSON()).not.toHaveProperty('recordedInference');
+  const body = (await sent).postDataJSON() as Record<string, unknown>;
+  expect(body).toMatchObject({ execution: 'local' });
+  expect(body).not.toHaveProperty('inference');
 });
