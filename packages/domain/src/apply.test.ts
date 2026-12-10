@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  APPLY_LIMITS, AcceptedProposalSchema, PR_DESCRIPTION_MAX_CHARS, acceptedProposalDigest, checkAcceptedProposal, codingAgentLabel, ownerPrDescription, reproduceProposal, sha256Hex,
+  APPLY_LIMITS, AcceptedProposalSchema, acceptedProposalDigest, checkAcceptedProposal, reproduceProposal, sha256Hex,
   type AcceptedProposal,
 } from './index.ts';
 
@@ -81,20 +81,6 @@ describe('accepted proposal: reproduced from the base files', () => {
     const other = 'line one\nline 3\nline three\n';
     const p = proposal({ results: [{ path: 'src/app.ts', sha256: sha256Hex(other), content: other }, proposal().results[1]!] });
     expect(reproduceProposal(p, new Map([['src/app.ts', BEFORE]]), TASK.allowedPaths)).toMatchObject({ ok: false, code: 'base_mismatch' });
-  });
-});
-
-describe('labels and the owner\'s PR description', () => {
-  it('names the apply worker without a model', () => {
-    expect(codingAgentLabel({ provider: 'selarikru', model: 'apply-proposal' }, null)).toBe('Applies accepted changes (no model)');
-    expect(codingAgentLabel({ provider: 'anthropic', model: 'claude-sonnet-5-5' }, { label: 'Claude', harnessVersion: '2.1.0' })).toBe('Claude 2.1.0 claude-sonnet-5-5');
-  });
-
-  it('redacts secrets and caps the owner description', () => {
-    expect(ownerPrDescription('  Adds posting.\n\nkey ghp_abcdefghijklmnopqrstuvwxyz0123456789  ')).toBe('Adds posting.\n\nkey [REDACTED]');
-    expect(ownerPrDescription('x'.repeat(PR_DESCRIPTION_MAX_CHARS + 10))!.length).toBe(PR_DESCRIPTION_MAX_CHARS);
-    expect(ownerPrDescription('   ')).toBeNull();
-    expect(ownerPrDescription(undefined)).toBeNull();
   });
 });
 

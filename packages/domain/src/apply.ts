@@ -25,16 +25,6 @@ export const APPLY_HARNESS_REPORT: RunnerHarnessReport = { provider: APPLY_PROVI
 export const isApplyAssignment = (a: { readonly provider: string; readonly model: string } | null | undefined): boolean => a?.provider === APPLY_PROVIDER && a.model === APPLY_MODEL;
 
 /**
- * Which coding workers this build launches. `off` (the default, and the hackathon build): only `apply_proposal`, so no worker calls a model API; every AI step is the
- * browser's, through Firebase AI Logic. `claude_code`: Claude Code workers too, an integration outside Firebase AI Logic.
- */
-export const CODING_WORKERS = ['off', 'claude_code'] as const;
-export type CodingWorkers = (typeof CODING_WORKERS)[number];
-export const DEFAULT_CODING_WORKERS: CodingWorkers = 'off';
-export const CODING_WORKERS_OFF_LABEL = 'Not used in the hackathon build (outside Firebase AI Logic)';
-export const parseCodingWorkers = (raw: string | undefined): CodingWorkers | null => (raw === undefined || raw.trim() === '' ? DEFAULT_CODING_WORKERS : (CODING_WORKERS as readonly string[]).includes(raw.trim()) ? (raw.trim() as CodingWorkers) : null);
-
-/**
  * Apply attempt reasons that are about the proposal itself, not the project: it could not be read, its base no longer reproduces it, or the workspace did not end up with
  * exactly its results. The attempt ends `blocked` with the reason and spends no repair; the owner proposes again. A build or test failure is the project's, and is a `failed`.
  */
@@ -158,22 +148,6 @@ export function reproduceProposal(p: Pick<AcceptedProposal, 'diff' | 'results'>,
     if (!checked.results.has(r.path) || checked.results.get(r.path) !== r.content) return { ok: false, code: 'base_mismatch' };
   }
   return { ok: true };
-}
-
-/** The coding agent as the worker drawer names it. The apply worker has no model, and says so. */
-export function codingAgentLabel(rec: { readonly provider: string; readonly model: string }, harness: { readonly label: string; readonly harnessVersion: string | null } | null | undefined): string {
-  if (isApplyAssignment(rec)) return APPLY_WORKER_LABEL;
-  return `${harness?.label ?? rec.provider}${harness?.harnessVersion ? ` ${harness.harnessVersion}` : ''} ${rec.model}`;
-}
-
-/** The owner's pull request description: a title line and the agent's body as the owner edited them. */
-export const PR_DESCRIPTION_MAX_CHARS = 6_000;
-
-/** The description as it may be sent: secret-shaped values redacted, trimmed, capped. Null when nothing is left. */
-export function ownerPrDescription(raw: string | null | undefined): string | null {
-  if (typeof raw !== 'string') return null;
-  const text = redactSecrets(raw).replace(/\r\n?/g, '\n').trim();
-  return text === '' ? null : text.slice(0, PR_DESCRIPTION_MAX_CHARS);
 }
 
 // ---- base file contents for the patch agent (H5 item 5) ------------------------------------------------------------------------

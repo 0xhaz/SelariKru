@@ -22,6 +22,8 @@ export * from './checkpoint.ts';
 export * from './redact.ts';
 export * from './agents.ts';
 export * from './apply.ts';
+export * from './coding-workers.ts';
+export * from './pr-description.ts';
 export * from './team.ts';
 export * from './pm-plan.ts';
 export * from './ai-checkpoint.ts';
