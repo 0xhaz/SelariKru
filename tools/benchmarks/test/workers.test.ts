@@ -193,7 +193,7 @@ describe('T8.3 worker runner', () => {
     const e = env({ fail: ['FB-03'] });
     const { records } = await runWorkerCohort({ manifest: c.manifest, env: e, live: { preflight: pf, starts: c.starts } });
     expect(records.every((r) => r.dataKind === 'measured')).toBe(true);
-    // Every Track B record, run or not, names its credential mode and account tier.
+    // Every worker record, run or not, names its credential mode and account tier.
     expect(records.every((r) => r.configuration.credentialMode === 'cli_login' && r.configuration.accountTier === 'tier-2')).toBe(true);
     const file = exportResults({ manifest: c.manifest, starts: c.starts, records, generatedAtUtc: '2026-11-20T10:00:00.000Z' });
     const report = buildReport(file, c.manifest);

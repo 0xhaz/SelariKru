@@ -94,18 +94,11 @@ const WORKERS: readonly Field[] = [
   ['workers.repairPolicy', (m) => set(m.workers.repairPolicy)],
 ];
 
-const ASSISTANT_FIELDS = ['sdkVersion', 'browserVersion', 'origin', 'cloudModel', 'deviceModel'] as const;
-
-const ASSISTANT: readonly Field[] = [
-  ...ASSISTANT_FIELDS.map((k): Field => [`assistant.${k}`, (m) => set(m.assistant[k])]),
-  ['assistant.appCheckReadiness', (m) => m.assistant.appCheckReadiness === 'verified'],
-];
-
 const unresolved = (m: Manifest, fields: readonly Field[]): string[] => fields.filter(([, ok]) => !ok(m)).map(([path]) => path);
 
 class Checklist {
   readonly checks: Check[] = [];
-  readonly blockers: Record<Track, string[]> = { workers: [], assistant: [] };
+  readonly blockers: Record<Track, string[]> = { workers: [] };
 
   add(check: Check, reasons: readonly string[]): void {
     this.checks.push(check);
@@ -119,12 +112,12 @@ class Checklist {
 
 function requiredFields(list: Checklist, m: Manifest): void {
   const common = unresolved(m, COMMON);
-  const perTrack: Record<Track, string[]> = { workers: [...common, ...unresolved(m, WORKERS)], assistant: [...common, ...unresolved(m, ASSISTANT)] };
+  const perTrack: Record<Track, string[]> = { workers: [...common, ...unresolved(m, WORKERS)] };
   for (const t of TRACKS) list.blockers[t].push(...perTrack[t].map((p) => `unresolved: ${p}`));
-  const any = perTrack.workers.length + perTrack.assistant.length > 0;
+  const any = perTrack.workers.length > 0;
   list.checks.push({
-    id: 'required_fields', label: 'Required fields resolved', status: any ? 'block' : 'pass', tracks: ['workers', 'assistant'],
-    detail: any ? `Workers: ${perTrack.workers.length} unresolved. Assistant: ${perTrack.assistant.length} unresolved.` : 'Every required field is resolved.',
+    id: 'required_fields', label: 'Required fields resolved', status: any ? 'block' : 'pass', tracks: ['workers'],
+    detail: any ? `Workers: ${perTrack.workers.length} unresolved.` : 'Every required field is resolved.',
   });
 }
 
@@ -135,7 +128,7 @@ function budgetAuthority(list: Checklist, m: Manifest): void {
   const detail = authorized ? `$${b.total} variable cap authorized at ${b.authorizedAtUtc}; payer recorded.`
     : b.status === 'authorized' ? `The $${b.total} variable cap is marked authorized without a named payer, approver and time.`
       : `The $${b.total} variable cap is a proposal, not authorized.`;
-  list.add({ id: 'budget_authority', label: 'Budget authority (D4)', status: authorized ? 'pass' : 'block', tracks: ['workers', 'assistant'], detail }, ['budget_not_authorized']);
+  list.add({ id: 'budget_authority', label: 'Budget authority (D4)', status: authorized ? 'pass' : 'block', tracks: ['workers'], detail }, ['budget_not_authorized']);
 }
 
 /** D6: one API key, checked by presence only. Only the variable's name is ever written out. */
@@ -189,14 +182,14 @@ function lockfileFrozen(list: Checklist, m: Manifest, v: PreflightInput['verifie
     now !== null && !fresh ? 'HASHES.json is stale or unreadable (run the verifier hashes script)' : null,
   ].filter((x): x is string => x !== null);
   const detail = reasons.length === 0 ? 'verifierSha256 and the lockfile, recomputed from their files, match the frozen values.' : `${notes.join('; ')}.`;
-  list.add({ id: 'lockfile_frozen', label: 'Lockfile and verifier frozen', status: reasons.length === 0 ? 'pass' : 'block', tracks: ['workers', 'assistant'], detail }, reasons);
+  list.add({ id: 'lockfile_frozen', label: 'Lockfile and verifier frozen', status: reasons.length === 0 ? 'pass' : 'block', tracks: ['workers'], detail }, reasons);
 }
 
 function seedAndOrder(list: Checklist, m: Manifest): void {
   const frozen = isFrozen(m);
   const detail = frozen ? `Seed and ${m.randomization.order.length} slots frozen at ${m.randomization.frozenAtUtc}.`
     : 'The seed and order are not recorded, or the order is not the one the seed derives.';
-  list.add({ id: 'seed_and_order', label: 'Seed and order frozen', status: frozen ? 'pass' : 'block', tracks: ['workers', 'assistant'], detail }, ['seed_and_order_not_frozen']);
+  list.add({ id: 'seed_and_order', label: 'Seed and order frozen', status: frozen ? 'pass' : 'block', tracks: ['workers'], detail }, ['seed_and_order_not_frozen']);
 }
 
 /** For each track that has started: the manifest, seed and order are still the ones it started under. */
@@ -219,7 +212,6 @@ function modeLines(m: Manifest): ModeLine[] {
     ...m.workers.optionalModes.map((id): ModeLine => ({
       id, track: 'workers', required: false, supported: false, status: 'Not measured', reason: 'Optional; not planned in this cohort.',
     })),
-    ...m.assistant.requestedModes.map((id): ModeLine => ({ id, track: 'assistant', required: true, supported: true, status: 'Planned', reason: null })),
   ];
 }
 
@@ -247,16 +239,8 @@ export function preflight(input: PreflightInput): PreflightReport {
   unchangedSinceStart(list, m, input.starts);
   const modes = modeLines(m);
   modesSupported(list, modes);
-  return { liveDispatch: { workers: list.decide('workers'), assistant: list.decide('assistant') }, checks: list.checks, modes };
+  return { liveDispatch: { workers: list.decide('workers') }, checks: list.checks, modes };
 }
-
-/** M8: what the owner sets up before a live Track A cohort. */
-const RUNBOOK: readonly string[] = [
-  'Start a separate Chrome profile for CDP, never your everyday one: chrome --remote-debugging-port=9222 --user-data-dir=<a dedicated benchmark profile directory>.',
-  'In that profile, sign in to the control web, open the bench page (built with VITE_BENCH_PAGE=1), and download the on-device model in that profile before the cohort.',
-  'A VITE_BENCH_PAGE=1 build deployed to the origin is reachable by any signed-in user of that origin: deploy it only for the cohort, and redeploy the default build straight after.',
-  'Then run: benchmark run-assistant --live --cdp http://127.0.0.1:9222 --bench-url <the bench page URL> --records <file>.',
-];
 
 const MARK: Readonly<Record<CheckStatus, string>> = { pass: 'PASS ', warn: 'WARN ', block: 'BLOCK' };
 
@@ -268,9 +252,8 @@ export function formatPreflight(report: PreflightReport): string {
     const kind = mode.required ? mode.track : `${mode.track}, optional`;
     lines.push(`  ${mode.id} (${kind}): ${mode.status}${mode.reason ? ` - ${mode.reason}` : ''}`);
   }
-  lines.push('', 'T8.5 runbook (Track A, live):', ...RUNBOOK.map((l) => `  - ${l}`));
   lines.push('');
-  for (const t of ['assistant', 'workers'] as const) {
+  for (const t of ['workers'] as const) {
     const d = report.liveDispatch[t];
     lines.push(`Live dispatch, ${t}: ${d.allowed ? 'allowed' : 'blocked'}`);
     for (const b of d.blockers) lines.push(`  - ${b}`);

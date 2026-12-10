@@ -7,17 +7,16 @@ import type { RawRecord } from './report.ts';
 import { assertLive, type LiveAuthorization } from './trials.ts';
 
 /**
- * The two runner commands. Loaded only when one of them is asked for, so the file-only commands never import the
+ * The runner command. Loaded only when it is asked for, so the file-only commands never import the
  * product stack. Exactly one of `--dry-run` and `--live` is required:
  *
  * - `--dry-run` uses fakes for everything that would cost or reach out (the scripted worker in a fake sandbox and a
- *   scripted verifier; a scripted SDK behind the real bench bridge) and records `simulated` data.
+ *   scripted verifier) and records `simulated` data.
  * - `--live` refuses before connecting or dispatching anything unless preflight passes for the track and its start is
  *   recorded under this manifest (which needs the budget authorized, D4, and for workers the API key present, D6).
  *
  * Records are a JSON array, rewritten after every trial; an existing file is the cohort so far and the run continues
- * after it. The worker budget ledger sits next to it (`<records>.budget.json`); the assistant setup ledger and the
- * outputs for blinded review sit next to it too (`.setup.json`, `.outputs.json`). Nothing secret is written or printed.
+ * after it. The worker budget ledger sits next to it (`<records>.budget.json`); Nothing secret is written or printed.
  */
 
 export interface RunContext {
@@ -110,51 +109,5 @@ export async function runWorkersCommand(ctx: RunContext): Promise<number> {
     return 0;
   } finally {
     if (!ctx.flags.has('work')) rmSync(workRoot, { recursive: true, force: true });
-  }
-}
-
-export async function runAssistantCommand(ctx: RunContext): Promise<number> {
-  const how = mode(ctx);
-  const path = recordsPath(ctx);
-  const live = how === 'live' ? await gate(ctx, 'assistant') : null;
-  const { runAssistantCohort } = await import('./assistant/runner.ts');
-  const { loadBriefFixtures } = await import('./assistant/payload.ts');
-  const fixtures = loadBriefFixtures(ctx.manifest, ctx.repoRoot);
-  let adapter;
-  if (live === null) {
-    const { benchPageAdapter } = await import('./assistant/route.ts');
-    const { createBenchBridge, installBenchBridge } = await import('@selarikru/inference-firebase-web/bench');
-    const { scriptedSdk } = await import('./assistant/dry-run.ts');
-    const target: Record<string, unknown> = {};
-    installBenchBridge(createBenchBridge({ sdk: scriptedSdk() }), target);
-    adapter = benchPageAdapter({ url: () => 'about:dry-run', evaluate: async (fn, arg) => structuredClone(await withGlobal(target, () => fn(structuredClone(arg)))) });
-  } else {
-    const cdp = ctx.flags.get('cdp');
-    const benchUrl = ctx.flags.get('bench-url');
-    if (cdp === undefined || benchUrl === undefined) throw new RunUsageError('--live needs --cdp (the loopback DevTools endpoint of the owner\'s Chrome) and --bench-url (the open bench page)');
-    const { connectBenchPage } = await import('./assistant/route.ts');
-    adapter = await connectBenchPage({ endpoint: cdp, benchUrl });
-  }
-  const prior = readRecords(path);
-  const all = [...prior];
-  const result = await runAssistantCohort({
-    manifest: ctx.manifest, fixtures, adapter, live, prior, ...(ctx.signal ? { signal: ctx.signal } : {}),
-    onRecord: (r) => { all.push(r); writeJson(path, all); },
-  });
-  const append = (p: string, items: readonly unknown[]) => writeJson(p, [...(existsSync(p) ? (JSON.parse(readFileSync(p, 'utf8')) as unknown[]) : []), ...items]);
-  append(`${path}.setup.json`, result.setupLedger);
-  append(`${path}.outputs.json`, result.outputs);
-  ctx.out(`Recorded ${result.records.length} assistant request(s) (${live ? 'measured' : 'simulated'}) to ${path}; setup ledger and outputs beside it.`);
-  return 0;
-}
-
-/** Runs `fn` with `target`'s properties visible on globalThis, as the page's own globals are to code evaluated in it. */
-async function withGlobal<R>(target: Record<string, unknown>, fn: () => R | Promise<R>): Promise<R> {
-  const keys = Object.getOwnPropertyNames(target);
-  for (const k of keys) Object.defineProperty(globalThis, k, { value: target[k], configurable: true });
-  try {
-    return await fn();
-  } finally {
-    for (const k of keys) delete (globalThis as Record<string, unknown>)[k];
   }
 }

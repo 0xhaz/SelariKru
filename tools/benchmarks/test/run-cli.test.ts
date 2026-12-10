@@ -20,14 +20,13 @@ const io = (env: Record<string, string | undefined> = { ANTHROPIC_API_KEY: 'pres
 beforeEach(() => { dir = realpathSync(mkdtempSync(join(tmpdir(), 'bench-run-cli-'))); lines = []; });
 afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
 
-describe('the runner commands', () => {
+describe('the runner command', () => {
   it('refuse --live on the tracked manifest before connecting or dispatching anything, and write no records', async () => {
     const net = watchNetwork();
     try {
       const records = join(dir, 'records.json');
       expect(await main(['run-workers', '--live', '--manifest', FIXTURE_MANIFEST_PATH, '--records', records, '--starter', dir], io())).toBe(1);
       expect(lines.join('\n')).toMatch(/live dispatch refused: .*budget_not_authorized/);
-      expect(await main(['run-assistant', '--live', '--manifest', FIXTURE_MANIFEST_PATH, '--records', records, '--cdp', 'http://127.0.0.1:9222', '--bench-url', 'https://selarikru.web.app/bench.html'], io())).toBe(1);
       expect(existsSync(records)).toBe(false);
       expect(net.calls()).toEqual([]);
       expect(lines.join('\n')).not.toContain('present');
@@ -38,29 +37,7 @@ describe('the runner commands', () => {
 
   it('need exactly one of --live and --dry-run', async () => {
     expect(await main(['run-workers', '--records', join(dir, 'r.json')], io())).toBe(2);
-    expect(await main(['run-assistant', '--live', '--dry-run', '--records', join(dir, 'r.json')], io())).toBe(2);
-  });
-
-  it('an assistant dry run writes simulated records, the setup ledger and outputs, and the report reads them, with no network', async () => {
-    const net = watchNetwork();
-    try {
-      const manifestPath = join(dir, 'manifest.json');
-      writeFileSync(manifestPath, JSON.stringify(resolvedManifest()));
-      const records = join(dir, 'assistant.json');
-      expect(await main(['run-assistant', '--dry-run', '--manifest', manifestPath, '--records', records], io()), lines.join('\n')).toBe(0);
-      const written = JSON.parse(readFileSync(records, 'utf8')) as { dataKind: string }[];
-      expect(written).toHaveLength(64);
-      expect(written.every((r) => r.dataKind === 'simulated')).toBe(true);
-      expect(JSON.parse(readFileSync(`${records}.setup.json`, 'utf8'))).toHaveLength(2);
-      expect(JSON.parse(readFileSync(`${records}.outputs.json`, 'utf8'))).toHaveLength(64);
-      expect(await main(['report', '--manifest', manifestPath, '--records', records], io())).toBe(0);
-      // Run again: every slot already has a final outcome, so nothing is added.
-      expect(await main(['run-assistant', '--dry-run', '--manifest', manifestPath, '--records', records], io())).toBe(0);
-      expect(JSON.parse(readFileSync(records, 'utf8'))).toHaveLength(64);
-      expect(net.calls()).toEqual([]);
-    } finally {
-      net.restore();
-    }
+    expect(await main(['run-workers', '--live', '--dry-run', '--records', join(dir, 'r.json')], io())).toBe(2);
   });
 
   it('a worker dry run records L1 through the real product and C1 and H2 as Not measured', async () => {

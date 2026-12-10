@@ -17,18 +17,16 @@ import { LiveRefusedError, OrderError } from './trials.ts';
  *
  *   preflight     [--manifest p] [--verifier p] [--repo p] [--starts dir]         checklist; exit 1 when a track is blocked
  *   freeze        --seed s [--manifest p] [--starts dir]                          record the seed and its order; refused after any start
- *   record-start  --track workers|assistant [--manifest p] [--verifier p] [--repo p] [--starts dir] [--repair]
+ *   record-start  --track workers [--manifest p] [--verifier p] [--repo p] [--starts dir] [--repair]
  *                 on a passing preflight for the track, stamp the manifest, then write its cohort-start file;
  *                 with --repair, only reconcile a stamp with no file (or a file with no stamp) for the same cohort
  *   report        --records p [--manifest p] [--starts dir] [--out p]             export raw records and print the report
  *   publish       --results p [--manifest p] [--out p]                            validate, redact, stamp and write for the web panel
  *   run-workers   --dry-run|--live --records p --starter repo [--work dir] [--evidence dir] [--manifest p] [--starts dir]
- *                 Track B: L1 through the real control API, runner and verifier; C1 and H2 Not measured (cloud_unavailable)
+ *                 L1 through the real control API, runner and verifier; C1 and H2 Not measured (cloud_unavailable)
  *   sweep-schemas --older-than-hours h                                           drop stale bench_<time>_<random> schemas (DATABASE_URL); manual only
- *   run-assistant --dry-run|--live --records p [--cdp url --bench-url url] [--manifest p] [--starts dir]
- *                 Track A: both routes through the control web bench page in the owner's Chrome, over CDP
  *
- * The file-only commands above dispatch nothing. The two run commands dispatch only with `--live`, and only after
+ * The file-only commands above dispatch nothing. The run commands dispatch only with `--live`, and only after
  * preflight passes for their track and its start is recorded; `--dry-run` uses fakes and records simulated data.
  *
  * `--verifier` is the verifier package (default services/verifier) and `--repo` the directory holding pnpm-lock.yaml;
@@ -58,10 +56,10 @@ export interface Io {
   readonly cliLogin?: CliLoginProbe;
 }
 
-const USAGE = 'usage: benchmark preflight|freeze|record-start|report|publish|run-workers|run-assistant|sweep-schemas [--older-than-hours h] [--manifest p] [--verifier p] [--repo p] '
-  + '[--starts dir] [--track t] [--seed s] [--records p] [--results p] [--out p] [--repair] [--live|--dry-run] [--starter repo] [--work dir] [--evidence dir] [--cdp url] [--bench-url url]';
+const USAGE = 'usage: benchmark preflight|freeze|record-start|report|publish|run-workers|sweep-schemas [--older-than-hours h] [--manifest p] [--verifier p] [--repo p] '
+  + '[--starts dir] [--track t] [--seed s] [--records p] [--results p] [--out p] [--repair] [--live|--dry-run] [--starter repo] [--work dir] [--evidence dir]';
 const BOOLEAN_FLAGS = new Set(['repair', 'live', 'dry-run']);
-const FLAGS = new Set(['older-than-hours', 'manifest', 'verifier', 'repo', 'starts', 'track', 'seed', 'records', 'results', 'out', 'starter', 'work', 'evidence', 'cdp', 'bench-url']);
+const FLAGS = new Set(['older-than-hours', 'manifest', 'verifier', 'repo', 'starts', 'track', 'seed', 'records', 'results', 'out', 'starter', 'work', 'evidence']);
 const PATH_FLAGS = new Set(['manifest', 'verifier', 'repo', 'starts', 'records', 'results', 'out', 'starter', 'work', 'evidence']);
 
 class UsageError extends Error {}
@@ -111,7 +109,7 @@ function readStarts(dir: string): StartRecords {
     const p = startPath(dir, t);
     return existsSync(p) ? StartRecordSchema.parse(JSON.parse(readFileSync(p, 'utf8'))) : null;
   };
-  return { workers: read('workers'), assistant: read('assistant') };
+  return { workers: read('workers') };
 }
 
 const readJson = (path: string): unknown => JSON.parse(readFileSync(path, 'utf8'));
@@ -141,18 +139,17 @@ async function runPreflight(ctx: Context, manifest: Manifest): Promise<Preflight
   });
 }
 
-async function runCommand(ctx: Context, which: 'workers' | 'assistant'): Promise<number> {
-  const { runAssistantCommand, runWorkersCommand } = await import('./run-cli.ts');
+async function runCommand(ctx: Context): Promise<number> {
+  const { runWorkersCommand } = await import('./run-cli.ts');
   const { manifest } = readManifest(ctx.manifestPath);
-  const run = which === 'workers' ? runWorkersCommand : runAssistantCommand;
-  return run({
+  return runWorkersCommand({
     flags: ctx.flags, manifest, repoRoot: REPO_ROOT, env: ctx.io.env, out: ctx.io.out,
     preflight: () => runPreflight(ctx, manifest), starts: () => readStarts(ctx.startsDir), ...(ctx.io.signal ? { signal: ctx.io.signal } : {}),
   });
 }
 
 const COMMANDS: Readonly<Record<string, (ctx: Context) => number | Promise<number>>> = {
-  'run-workers': (ctx) => runCommand(ctx, 'workers'),
+  'run-workers': runCommand,
   async 'sweep-schemas'(ctx) {
     const url = ctx.io.env['DATABASE_URL'];
     if (!url) throw new UsageError('DATABASE_URL must name the PostgreSQL server');
@@ -163,11 +160,10 @@ const COMMANDS: Readonly<Record<string, (ctx: Context) => number | Promise<numbe
     ctx.io.out(`Dropped ${dropped.length} stale bench_ schema(s) older than ${hours} h. Only bench_<time>_<random> schemas are ever dropped.`);
     return 0;
   },
-  'run-assistant': (ctx) => runCommand(ctx, 'assistant'),
   async preflight(ctx) {
     const report = await runPreflight(ctx, readManifest(ctx.manifestPath).manifest);
     ctx.io.out(formatPreflight(report));
-    return report.liveDispatch.workers.allowed && report.liveDispatch.assistant.allowed ? 0 : 1;
+    return report.liveDispatch.workers.allowed ? 0 : 1;
   },
   freeze(ctx) {
     const seed = required(ctx.flags, 'seed');

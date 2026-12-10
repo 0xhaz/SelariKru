@@ -4,7 +4,7 @@ import { BenchmarkFileSchema, BenchmarkRecordTemplateSchema } from '@selarikru/v
 import { describe, expect, it } from 'vitest';
 import { manifestSha256, NO_STARTS, type Manifest, type StartRecords } from '../src/manifest.ts';
 import { ExportError, ReportError, buildReport, exportResults, renderReport, type RawRecord } from '../src/report.ts';
-import { REPO_ROOT, SECRET, STARTER, pairedWorkers, rawAssistant, rawWorker, resolvedManifest, started } from './fixtures.ts';
+import { REPO_ROOT, SECRET, STARTER, pairedWorkers, rawWorker, resolvedManifest, started } from './fixtures.ts';
 
 type Cohort = { manifest: Manifest; starts: StartRecords };
 const AT = '2026-11-20T10:00:00.000Z';
@@ -22,7 +22,7 @@ describe('T8.4 export', () => {
   it('conforms to the result template: every exported record has exactly the template fields', () => {
     const template = JSON.parse(readFileSync(join(REPO_ROOT, 'fixtures/benchmarks/result.template.json'), 'utf8'));
     expect(BenchmarkRecordTemplateSchema.safeParse(template).success).toBe(true);
-    const file = exported([...pairedWorkers(1), rawWorker({ mode: 'H2', block: 1, status: 'denied_start' }), rawAssistant({ route: 'ONLY_IN_CLOUD', index: 0 })]);
+    const file = exported([...pairedWorkers(1), rawWorker({ mode: 'H2', block: 1, status: 'denied_start' })]);
     expect(BenchmarkFileSchema.safeParse(file).success).toBe(true);
     const templateKeys = keyPaths(template).sort();
     for (const record of file.records) {
@@ -35,18 +35,16 @@ describe('T8.4 export', () => {
   it('fills every record configuration from the manifest, including denied starts', () => {
     const c = started();
     const manifest = c.manifest;
-    const records = [rawWorker({ mode: 'L1', block: 1, status: 'denied_start' }), rawWorker({ mode: 'L1', block: 2, status: 'not_run' }), rawAssistant({ route: 'ONLY_ON_DEVICE', index: 0 })];
+    const records = [rawWorker({ mode: 'L1', block: 1, status: 'denied_start' }), rawWorker({ mode: 'L1', block: 2, status: 'not_run' })];
     const file = exported(records, c);
     for (const r of file.records) {
       expect(r.configuration).toMatchObject({ manifestSha256: manifestSha256(manifest), starterSha: STARTER, contractSha256: manifest.repository.contractSha256, verifierSha: manifest.repository.verifierSha, harness: 'claude-code', harnessVersion: '2.1.0' });
-      expect(r.cohortId).toBe(`cohort-2026-11-${r.track}`);
+      expect(r.cohortId).toBe(`cohort-2026-11-workers`);
       expect(r.resultSha256).toMatch(/^[0-9a-f]{64}$/);
     }
     expect(file.records[0]!.configuration.codingModel).toBe('claude-sonnet-5-5');
-    expect(file.records[2]!.configuration.codingModel).toBe('gemini-nano');
     expect(file.cohorts).toEqual([
       { cohortId: 'cohort-2026-11-workers', track: 'workers', plannedPerMode: 5, requiredModes: ['L1', 'C1', 'H2'], order: `seed seed-7f1e; order sha256 ${manifest.randomization.orderSha256}` },
-      { cohortId: 'cohort-2026-11-assistant', track: 'assistant', plannedPerMode: 30, requiredModes: ['ONLY_ON_DEVICE', 'ONLY_IN_CLOUD'], order: `seed seed-7f1e; order sha256 ${manifest.randomization.orderSha256}` },
     ]);
   });
 
@@ -72,10 +70,8 @@ describe('T8.4 export', () => {
     const changed = structuredClone(c.manifest);
     changed.environment.codingModel = 'some-other-model';
     expect(() => exported(pairedWorkers(1), { manifest: changed, starts: c.starts })).toThrow(/manifest_changed_after_start/);
-    // The assistant track not having started blocks only its own records.
-    const workersOnly = { manifest: { ...c.manifest, starts: { ...c.manifest.starts, assistant: null } }, starts: { ...c.starts, assistant: null } };
-    expect(exported(pairedWorkers(1), workersOnly).records).toHaveLength(2);
-    expect(() => exported([rawAssistant({ route: 'ONLY_IN_CLOUD', index: 0 })], workersOnly)).toThrow(/cohort_not_started/);
+    // Only the workers track is measured: a record for any other track is refused.
+    expect(() => exported([{ ...rawWorker({ mode: 'L1', block: 1 }), track: 'assistant' as const }], c)).toThrow(/only the workers track is measured/);
   });
 
   it('refuses a record outside the frozen order, or a slot attempt given twice', () => {
@@ -83,8 +79,6 @@ describe('T8.4 export', () => {
     expect(() => exported([{ ...rawWorker({ mode: 'L1', block: 1 }), slotId: 'workers/block-1/C1' }])).toThrow(/does not match/);
     expect(() => exported([{ ...rawWorker({ mode: 'L1', block: 1 }), slotId: null, slotAttempt: null }])).toThrow(/needs its slot/);
     expect(() => exported([rawWorker({ mode: 'L1', block: 1 }), rawWorker({ mode: 'L1', block: 1, trialId: 'w-b1-L1-again' })])).toThrow(/attempt 1 twice/);
-    const warm = rawAssistant({ route: 'ONLY_IN_CLOUD', index: 0, warmup: true });
-    expect(() => exported([{ ...warm, assistant: { ...warm.assistant!, warmup: false } }])).toThrow(/does not match/);
   });
 
   it('refuses a raw record carrying a summary, or a mode the manifest does not plan', () => {
@@ -110,12 +104,6 @@ describe('T8.4 report', () => {
     const sim = report(withSim);
     expect(sim.workers.modes.find((m) => m.mode === 'L1')!.deliveryTime.median).toBe(median(l1Ms));
     expect(sim.excluded).toEqual({ simulated: 1, fixture: 0 });
-    // Assistant medians: complete-response and first-output, warm-ups excluded, first output null when unavailable.
-    const assistant = [0, 1, 2].map((i) => rawAssistant({ route: 'ONLY_IN_CLOUD', index: i, ms: 1000 + i * 100 })).concat(rawAssistant({ route: 'ONLY_IN_CLOUD', index: 9, ms: 5, warmup: true }));
-    const cloud = report(assistant).assistant.routes.find((x) => x.mode === 'ONLY_IN_CLOUD')!;
-    expect(cloud.generationComplete).toMatchObject({ n: 3, median: 1100 });
-    expect(cloud.firstOutput).toMatchObject({ n: 0, median: null, provenance: 'unavailable' });
-    expect(cloud.warmups).toBe(1);
   });
 
   it('completion rate shown beside timing', () => {
@@ -290,8 +278,6 @@ describe('T8.4 report', () => {
     // No passing change: no denominator, so unavailable, never zero or infinite.
     const none = report([rawWorker({ mode: 'L1', block: 1, failed: true })]).workers.modes.find((m) => m.mode === 'L1')!;
     expect(none.costPerDeliveredChange).toMatchObject({ value: null, provenance: 'unavailable' });
-    // Assistant spend that is never reported stays unavailable rather than zero.
-    expect(report([rawAssistant({ route: 'ONLY_ON_DEVICE', index: 0 })]).assistant.routes.find((x) => x.mode === 'ONLY_ON_DEVICE')!.spend).toMatchObject({ value: null, provenance: 'unavailable' });
   });
 
   it('counts permitted human actions outside control mode beside the mode', () => {

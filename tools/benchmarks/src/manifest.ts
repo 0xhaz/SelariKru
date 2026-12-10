@@ -24,7 +24,6 @@ const commitSha = z.string().regex(COMMIT_SHA, 'a full lowercase commit SHA');
 const isoUtc = z.iso.datetime({ offset: true });
 
 export const WORKER_MODE_IDS = ['L1', 'C1', 'H2', 'L2', 'C2'] as const;
-export const ASSISTANT_ROUTES = ['ONLY_ON_DEVICE', 'ONLY_IN_CLOUD'] as const;
 
 const RequiredModeSchema = z.strictObject({
   id: z.enum(WORKER_MODE_IDS),
@@ -88,23 +87,6 @@ export const ManifestSchema = z.strictObject({
     apiKeyEnv: z.string().regex(/^[A-Z][A-Z0-9_]*$/),
     checkedBy: z.literal('presence_only_never_printed'),
   }),
-  assistant: z.strictObject({
-    fixtureFile: text,
-    fixtureIds: z.array(text).min(1),
-    requestedModes: z.tuple([z.literal('ONLY_ON_DEVICE'), z.literal('ONLY_IN_CLOUD')]),
-    expectedObservedSources: z.tuple([z.literal('ON_DEVICE'), z.literal('IN_CLOUD')]),
-    repetitionsPerFixture: z.number().int().positive(),
-    excludedWarmupsPerRoute: z.number().int().nonnegative(),
-    /** M3: how long one route's setup (a device model download and readiness) may take, apart from any request limit. */
-    setupTimeoutSeconds: z.number().int().positive(),
-    coldStartCohort: text,
-    sdkVersion: nullableText,
-    browserVersion: nullableText,
-    origin: nullableText,
-    cloudModel: nullableText,
-    deviceModel: nullableText,
-    appCheckReadiness: z.enum(['unverified', 'verified']),
-  }),
   workers: z.strictObject({
     attemptsPerRequiredMode: z.number().int().positive(),
     minimumExploratoryAttemptsPerMode: z.number().int().positive(),
@@ -120,7 +102,6 @@ export const ManifestSchema = z.strictObject({
     total: z.number().nonnegative(),
     codingPlanningVerificationModelsAndTools: z.number().nonnegative(),
     cloudRuntime: z.number().nonnegative(),
-    assistantInference: z.number().nonnegative(),
     /** D4: `authorized` with a named payer and approver is the only state that lets a live cohort spend. */
     status: z.enum(['proposal_not_authorized', 'authorized']),
     payer: nullableText,
@@ -143,7 +124,7 @@ export const ManifestSchema = z.strictObject({
     blockOnUnfrozenSeedAndOrder: z.literal(true),
   }),
   /** When each track started, stamped by `record-start` alongside the cohort-start file. Once set, the seed and order cannot be re-frozen. */
-  starts: z.strictObject({ workers: StartStampSchema.nullable(), assistant: StartStampSchema.nullable() }),
+  starts: z.strictObject({ workers: StartStampSchema.nullable() }),
   protocolNotes: z.array(z.strictObject({ id: text, text })),
   resultTemplate: text,
   requirementIds: z.array(z.string().regex(/^FB-0[1-8]$/)).length(8),
@@ -152,7 +133,7 @@ export const ManifestSchema = z.strictObject({
   if (new Set(ids).size !== ids.length) ctx.addIssue({ code: 'custom', path: ['workers', 'requiredModes'], message: 'a mode appears twice' });
   if (m.workers.optionalModes.some((o) => ids.includes(o))) ctx.addIssue({ code: 'custom', path: ['workers', 'optionalModes'], message: 'a mode is both required and optional' });
   const budget = m.proposedVariableBudgetUsd;
-  const parts = budget.codingPlanningVerificationModelsAndTools + budget.cloudRuntime + budget.assistantInference;
+  const parts = budget.codingPlanningVerificationModelsAndTools + budget.cloudRuntime;
   if (parts > budget.total) ctx.addIssue({ code: 'custom', path: ['proposedVariableBudgetUsd'], message: 'the parts exceed the total' });
 });
 
@@ -167,8 +148,8 @@ export class ManifestError extends Error {
 
 export { sha256 };
 
-export type Track = 'workers' | 'assistant';
-export const TRACKS: readonly Track[] = ['workers', 'assistant'];
+export type Track = 'workers';
+export const TRACKS: readonly Track[] = ['workers'];
 
 /** The manifest's content hash, leaving out `starts`. Every record and every start refers to the manifest by this. */
 export function manifestSha256(manifest: Manifest): string {
@@ -212,34 +193,22 @@ const range = (n: number): number[] => Array.from({ length: n }, (_, i) => i + 1
 /**
  * The predeclared order every planned trial runs in. Each entry is a slot. Workers run in paired blocks, each block a
  * shuffle of every required mode, unsupported ones included so the order does not change when a mode becomes
- * available. The assistant runs its excluded warm-ups first, interleaved, then every measured request across both
- * routes in one shuffle.
+ * available.
  */
 export function deriveOrder(manifest: Manifest, seed: string): string[] {
   const draw = drawer(seed);
   const modes = manifest.workers.requiredModes.map((m) => m.id);
   const workers = range(manifest.workers.attemptsPerRequiredMode)
     .flatMap((b) => shuffled(modes, draw).map((mode) => `workers/block-${b}/${mode}`));
-  const a = manifest.assistant;
-  const warmupSlots = ASSISTANT_ROUTES.flatMap((route) => range(a.excludedWarmupsPerRoute).map((k) => `assistant/warmup/${route}/${k}`));
-  const measuredSlots = ASSISTANT_ROUTES.flatMap((route) =>
-    a.fixtureIds.flatMap((fixture) => range(a.repetitionsPerFixture).map((r) => `assistant/${route}/${fixture}/rep-${r}`)));
-  return [...workers, ...shuffled(warmupSlots, draw), ...shuffled(measuredSlots, draw)];
+  return workers;
 }
 
-export type Slot =
-  | { readonly track: 'workers'; readonly id: string; readonly block: string; readonly mode: string }
-  | { readonly track: 'assistant'; readonly id: string; readonly warmup: false; readonly mode: string; readonly fixtureId: string }
-  | { readonly track: 'assistant'; readonly id: string; readonly warmup: true; readonly mode: string };
+export type Slot = { readonly track: 'workers'; readonly id: string; readonly block: string; readonly mode: string };
 
 /** Reads a frozen order entry. Null for anything that is not a slot this protocol plans. */
 export function parseSlot(id: string): Slot | null {
-  let m = /^workers\/(block-\d+)\/([A-Z0-9]+)$/.exec(id);
+  const m = /^workers\/(block-\d+)\/([A-Z0-9]+)$/.exec(id);
   if (m) return { track: 'workers', id, block: m[1]!, mode: m[2]! };
-  m = /^assistant\/warmup\/([A-Z_]+)\/\d+$/.exec(id);
-  if (m) return { track: 'assistant', id, warmup: true, mode: m[1]! };
-  m = /^assistant\/([A-Z_]+)\/([^/]+)\/rep-\d+$/.exec(id);
-  if (m) return { track: 'assistant', id, warmup: false, mode: m[1]!, fixtureId: m[2]! };
   return null;
 }
 
@@ -258,7 +227,7 @@ export function isFrozen(manifest: Manifest): boolean {
 
 /** The cohort-start file: the preregistration record a track is bound to. */
 export const StartRecordSchema = z.strictObject({
-  track: z.enum(['workers', 'assistant']),
+  track: z.enum(['workers']),
   cohortId: nullableText,
   seed: text,
   orderSha256: sha256Hex,
@@ -267,7 +236,7 @@ export const StartRecordSchema = z.strictObject({
 });
 export type StartRecord = z.infer<typeof StartRecordSchema>;
 export type StartRecords = Readonly<Record<Track, StartRecord | null>>;
-export const NO_STARTS: StartRecords = { workers: null, assistant: null };
+export const NO_STARTS: StartRecords = { workers: null };
 
 export class FrozenError extends Error {
   constructor(message: string) {

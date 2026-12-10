@@ -39,39 +39,6 @@
     "apiKeyEnv": "ANTHROPIC_API_KEY",
     "checkedBy": "presence_only_never_printed"
   },
-  "assistant": {
-    "fixtureFile": "apps/control-web/src/features/assistant/data/brief-fixtures.json",
-    "requestedModes": [
-      "ONLY_ON_DEVICE",
-      "ONLY_IN_CLOUD"
-    ],
-    "expectedObservedSources": [
-      "ON_DEVICE",
-      "IN_CLOUD"
-    ],
-    "repetitionsPerFixture": 3,
-    "excludedWarmupsPerRoute": 2,
-    "setupTimeoutSeconds": 1800,
-    "coldStartCohort": "not_planned",
-    "sdkVersion": null,
-    "browserVersion": null,
-    "origin": null,
-    "cloudModel": null,
-    "appCheckReadiness": "unverified",
-    "fixtureIds": [
-      "brief-01",
-      "brief-02",
-      "brief-03",
-      "brief-04",
-      "brief-05",
-      "brief-06",
-      "brief-07",
-      "brief-08",
-      "brief-09",
-      "brief-10"
-    ],
-    "deviceModel": null
-  },
   "workers": {
     "attemptsPerRequiredMode": 5,
     "minimumExploratoryAttemptsPerMode": 3,
@@ -122,7 +89,6 @@
     "total": 60,
     "codingPlanningVerificationModelsAndTools": 50,
     "cloudRuntime": 5,
-    "assistantInference": 5,
     "status": "proposal_not_authorized",
     "excludes": [
       "fixed subscriptions",
@@ -150,14 +116,9 @@
     "blockOnUnfrozenSeedAndOrder": true
   },
   "starts": {
-    "workers": null,
-    "assistant": null
+    "workers": null
   },
   "protocolNotes": [
-    {
-      "id": "payload-sha256",
-      "text": "assistant.payloadSha256 is the sha-256 of the logical payload: the UTF-8 system instruction followed by the prompt, which is the fixture prompt plus its allowed requirement IDs in fixed order. It is not a hash of the wire request."
-    },
     {
       "id": "requirement-id-narrowing",
       "text": "Each request narrows the requirementId enum to that fixture's allowed IDs; validation keeps the unmodified shared schema and checks returned IDs against the fixture. Adopted before any cohort started."
@@ -196,7 +157,7 @@
     },
     {
       "id": "slot-grammar",
-      "text": "Slots are the entries of randomization.order: workers/block-<n>/<mode> for a worker trial (its blockId is block-<n>), assistant/<route>/<fixtureId>/rep-<n> for a measured assistant request, and assistant/warmup/<route>/<n> for an excluded warm-up (assistant.warmup is true). slotAttempt runs 1..n within a slot with no gaps."
+      "text": "Slots are the entries of randomization.order: workers/block-<n>/<mode> for a worker trial (its blockId is block-<n>). slotAttempt runs 1..n within a slot with no gaps."
     },
     {
       "id": "replacement-rule",
@@ -219,20 +180,12 @@
       "text": "C1 and H2 need cloud capacity. Until it exists they are recorded not_run with failure category cloud_unavailable, once per slot, and never faked. The T6.7 cloud-location runner is a local process, so it does not count as cloud for this benchmark."
     },
     {
-      "id": "assistant-requests",
-      "text": "Each assistant request is single-turn on a new model instance, sent through the bench page in the owner's Chrome in the frozen order. Warm-up k sends fixture k in fixture order. A response whose inferenceSource is not the route's, or is missing or unknown, is a routing failure (status failed). firstOutputMs is null when the call does not stream. Model download and setup go to a separate setup ledger, never onto a record. Bytes are recorded as bytes; provider tokens only where the SDK reports them."
-    },
-    {
       "id": "credentials-d6",
       "text": "D6: local benchmarks use the owner's existing Claude Code CLI login (credentials.mode cli_login), not an API key. Preflight then checks, read-only with `claude auth status`, that the claude CLI is present and logged in, keeping only that flag: no account details are kept or printed and no token is read. In api_key mode it checks credentials.apiKeyEnv by presence only. Every worker record carries configuration.credentialMode and configuration.accountTier, and the report names an account confounder whenever two compared modes ran under different credential modes or account tiers."
     },
     {
       "id": "budget-d4",
-      "text": "D4 is approved at $60 variable spend: $50 coding, planning and verification models and tools, $5 cloud runtime, $5 assistant inference. The manifest stays proposal_not_authorized until the owner marks it authorized, with payer, approver and time, at cohort start."
-    },
-    {
-      "id": "cdp-profile",
-      "text": "Track A drives the owner's Chrome over CDP. Start a separate Chrome profile for it, never the owner's everyday one: chrome --remote-debugging-port=9222 --user-data-dir=<a dedicated benchmark profile directory>. In that profile, sign in to the control web as the owner, open the bench page (built with VITE_BENCH_PAGE=1), and download the on-device model in that profile before the cohort (its download is per profile). The runner accepts only a loopback CDP endpoint, finds the already-open bench tab, never opens or navigates one, and disconnects when done. A VITE_BENCH_PAGE=1 build deployed to the origin is reachable by any signed-in user of that origin, so deploy it only for the cohort and redeploy the default build straight after."
+      "text": "D4 is approved at $60 variable spend: $50 coding, planning and verification models and tools, $5 cloud runtime. The manifest stays proposal_not_authorized until the owner marks it authorized, with payer, approver and time, at cohort start."
     },
     {
       "id": "coding-workers",

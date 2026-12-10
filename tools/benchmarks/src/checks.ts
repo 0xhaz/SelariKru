@@ -16,19 +16,13 @@ export function orderLabel(manifest: Manifest): string | null {
   return r.seed !== null && r.orderSha256 !== null ? `seed ${r.seed}; order sha256 ${r.orderSha256}` : null;
 }
 
-const plannedModes = (m: Manifest, track: BenchmarkRecord['track']): readonly string[] =>
-  track === 'workers' ? m.workers.requiredModes.map((r) => r.id) : m.assistant.requestedModes;
-
-function modelFor(m: Manifest, r: BenchmarkRecord): string | null {
-  if (r.track === 'workers') return m.environment.codingModel;
-  return r.mode === 'ONLY_ON_DEVICE' || r.mode === 'PREFER_ON_DEVICE' ? m.assistant.deviceModel : m.assistant.cloudModel;
-}
+const plannedModes = (m: Manifest): readonly string[] => m.workers.requiredModes.map((r) => r.id);
 
 /** The configuration a record must carry from its manifest. */
 type ManifestFields = 'manifestSha256' | 'starterSha' | 'contractSha256' | 'verifierSha' | 'harness' | 'harnessVersion' | 'codingModel';
 export type ManifestConfiguration = Pick<BenchmarkRecord['configuration'], ManifestFields>;
 
-export function manifestConfiguration(m: Manifest, r: Pick<BenchmarkRecord, 'track' | 'mode'>): ManifestConfiguration {
+export function manifestConfiguration(m: Manifest): ManifestConfiguration {
   return {
     manifestSha256: manifestSha256(m),
     starterSha: m.repository.starterSha,
@@ -36,7 +30,7 @@ export function manifestConfiguration(m: Manifest, r: Pick<BenchmarkRecord, 'tra
     verifierSha: m.repository.verifierSha,
     harness: m.environment.harness,
     harnessVersion: m.environment.harnessVersion,
-    codingModel: modelFor(m, r as BenchmarkRecord),
+    codingModel: m.environment.codingModel,
   };
 }
 
@@ -44,9 +38,7 @@ function slotIssue(r: BenchmarkRecord, order: ReadonlySet<string>): string | nul
   if (r.slotId === null || r.slotAttempt === null) return `trial ${r.trialId} needs its slot and slot attempt`;
   if (!order.has(r.slotId)) return `trial ${r.trialId}: slot ${r.slotId} is not in the frozen order`;
   const slot = parseSlot(r.slotId);
-  const matches = slot !== null && slot.track === r.track && slot.mode === r.mode && (slot.track === 'workers'
-    ? slot.block === r.blockId
-    : slot.warmup === (r.assistant?.warmup ?? false) && (slot.warmup || slot.fixtureId === r.assistant?.fixtureId));
+  const matches = slot !== null && slot.track === r.track && slot.mode === r.mode && slot.block === r.blockId;
   return matches ? null : `slot ${r.slotId} does not match trial ${r.trialId}`;
 }
 
@@ -56,7 +48,7 @@ function configurationIssues(m: Manifest, r: BenchmarkRecord): string[] {
   for (const [field, sha] of [['starterSha', c.starterSha], ['candidateSha', c.candidateSha]] as const) {
     if (sha !== null && !COMMIT_SHA.test(sha)) issues.push(`trial ${r.trialId}: ${field} is not a full lowercase commit SHA`);
   }
-  const expected = manifestConfiguration(m, r);
+  const expected = manifestConfiguration(m);
   if (c.manifestSha256 !== expected.manifestSha256) issues.push(`trial ${r.trialId} was exported under another manifest`);
   else {
     const differs = (Object.keys(expected) as (keyof typeof expected)[]).filter((k) => c[k] !== expected[k]);
@@ -105,7 +97,8 @@ export function checkResults(file: BenchmarkFile, m: Manifest): string[] {
   const trials = new Set<string>();
   for (const r of file.records) {
     if (r.cohortId !== cohortIdFor(m, r.track)) issues.push(`trial ${r.trialId} is not in this manifest's cohort`);
-    if (!plannedModes(m, r.track).includes(r.mode)) issues.push(`trial ${r.trialId}: mode ${r.mode} is not planned in the manifest`);
+    if (r.track !== 'workers') issues.push(`trial ${r.trialId}: only the workers track is measured`);
+    if (!plannedModes(m).includes(r.mode)) issues.push(`trial ${r.trialId}: mode ${r.mode} is not planned in the manifest`);
     const trialKey = `${r.track}\0${r.trialId}`;
     if (trials.has(trialKey)) issues.push(`one record per trial: trial ${r.trialId} has two records`);
     trials.add(trialKey);

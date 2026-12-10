@@ -90,7 +90,7 @@ function startCheck(m: Manifest, starts: StartRecords, raws: readonly RawRecord[
 
 function toRecord(m: Manifest, r: RawRecord): BenchmarkRecord {
   const c = r.configuration;
-  const fromManifest = manifestConfiguration(m, r);
+  const fromManifest = manifestConfiguration(m);
   const record: Omit<BenchmarkRecord, 'resultSha256' | 'publishedSha256' | 'measuredResultsPresent'> = {
     protocolVersion: '0.1', dataKind: r.dataKind, status: r.status, track: r.track, cohortId: cohortIdFor(m, r.track),
     trialId: r.trialId, mode: r.mode, blockId: r.blockId, attemptId: r.attemptId, slotId: r.slotId, slotAttempt: r.slotAttempt,
@@ -120,11 +120,7 @@ export function exportResults(input: ExportInput): BenchmarkFile {
     cohortId: cohortIdFor(m, 'workers'), track: 'workers', order,
     plannedPerMode: m.workers.attemptsPerRequiredMode, requiredModes: m.workers.requiredModes.map((r) => r.id),
   };
-  const assistant: BenchmarkCohort = {
-    cohortId: cohortIdFor(m, 'assistant'), track: 'assistant', order,
-    plannedPerMode: m.assistant.fixtureIds.length * m.assistant.repetitionsPerFixture, requiredModes: [...m.assistant.requestedModes],
-  };
-  const cohorts = [workers, assistant];
+  const cohorts = [workers];
   const draft = { protocolVersion: '0.1', generatedAtUtc: input.generatedAtUtc, cohorts, records: raws.map((r) => toRecord(m, r)), assistantEvidence: [] };
   // The manifest checks first: they name the trial, where the schema's refinements only name an index.
   const issues = checkResults(draft as BenchmarkFile, m);
@@ -233,28 +229,10 @@ export interface Comparison {
   readonly confounders: readonly string[];
 }
 
-export interface AssistantRouteReport {
-  readonly mode: string;
-  readonly status: 'Measured' | 'Not measured';
-  readonly attempts: Accounting;
-  readonly missingSlots: readonly string[];
-  readonly superseded: readonly SupersededAttempt[];
-  readonly completion: Completion;
-  readonly slotCompletion: Completion;
-  readonly warmups: number;
-  readonly routing: { readonly correct: number; readonly of: number };
-  readonly schema: { readonly valid: number; readonly of: number };
-  readonly generationComplete: Timing;
-  readonly firstOutput: Timing;
-  readonly spend: Money;
-  readonly claim: string;
-}
-
 export interface Report {
   readonly generatedAtUtc: string;
   readonly excluded: { readonly simulated: number; readonly fixture: number };
   readonly workers: { readonly modes: readonly WorkerModeReport[]; readonly comparisons: readonly Comparison[] };
-  readonly assistant: { readonly routes: readonly AssistantRouteReport[] };
   readonly notes: readonly string[];
 }
 
@@ -323,9 +301,6 @@ function perChange(spend: Money, passed: number): Money {
 }
 
 const workerPassed = (r: BenchmarkRecord): boolean => r.status === 'completed' && allCriteriaPassed(r) && r.quality.withinDeclaredLimits === true;
-const EXPECTED_SOURCE: Readonly<Record<string, string>> = { ONLY_ON_DEVICE: 'ON_DEVICE', PREFER_ON_DEVICE: 'ON_DEVICE', ONLY_IN_CLOUD: 'IN_CLOUD', PREFER_IN_CLOUD: 'IN_CLOUD' };
-const routedCorrectly = (r: BenchmarkRecord): boolean => r.assistant?.observedInferenceSource === EXPECTED_SOURCE[r.mode];
-const assistantPassed = (r: BenchmarkRecord): boolean => r.status === 'completed' && r.assistant?.schemaValid === true && routedCorrectly(r);
 const ran = (rs: readonly BenchmarkRecord[]): BenchmarkRecord[] => rs.filter((r) => r.status !== 'not_run');
 
 function account(r: ReconciledSlots, passed: (x: BenchmarkRecord) => boolean): Accounting {
@@ -463,27 +438,6 @@ function compare(a: string, b: string, blocks: readonly string[], slots: Readonl
   };
 }
 
-function assistantRoute(mode: string, measuredSlots: readonly SlotView[], warmupSlots: readonly SlotView[]): AssistantRouteReport {
-  const r = reconcileSlots(measuredSlots);
-  const warm = reconcileSlots(warmupSlots);
-  const ranReps = ran(r.representatives);
-  const ranAll = ran(r.all);
-  const passing = r.representatives.filter(assistantPassed);
-  const completion = { passed: ranAll.filter(assistantPassed).length, of: ranAll.length };
-  const slotCompletion = { passed: passing.length, of: ranReps.length };
-  const pick = (f: (x: BenchmarkRecord) => number | null): number[] => passing.flatMap((x) => { const v = f(x); return v === null ? [] : [v]; });
-  const generationComplete = timing(pick((x) => x.timings.generationCompleteMs), completion);
-  return {
-    mode, status: ranReps.length > 0 ? 'Measured' : 'Not measured', attempts: account(r, assistantPassed),
-    missingSlots: r.missingSlots, superseded: supersededList(r.superseded), completion, slotCompletion, warmups: warm.all.length,
-    routing: { correct: ranReps.filter(routedCorrectly).length, of: ranReps.length },
-    schema: { valid: ranReps.filter((x) => x.assistant?.schemaValid === true).length, of: ranReps.length },
-    generationComplete, firstOutput: timing(pick((x) => x.timings.firstOutputMs), completion),
-    // Warm-up and superseded charges are part of the cohort's spend even though they are never timed.
-    spend: spendOf(ran([...r.all, ...warm.all])), claim: claimOf(completion, generationComplete),
-  };
-}
-
 /** Builds the report from a results file, after the same checks export runs, reconciled against the manifest's frozen order. */
 export function buildReport(input: BenchmarkFile, manifest: Manifest): Report {
   const parsed = BenchmarkFileSchema.safeParse(input);
@@ -501,16 +455,10 @@ export function buildReport(input: BenchmarkFile, manifest: Manifest): Report {
   const modes = manifest.workers.requiredModes.map((r) =>
     workerMode({ id: r.id, supported: r.availability === 'supported', reason: r.unavailableReason }, slotsWhere((s) => s.track === 'workers' && s.mode === r.id)));
   const blocks = [...new Set(order.flatMap((id) => { const s = parseSlot(id); return s?.track === 'workers' ? [s.block] : []; }))];
-  const routes = manifest.assistant.requestedModes.map((mode) => assistantRoute(
-    mode,
-    slotsWhere((s) => s.track === 'assistant' && !s.warmup && s.mode === mode),
-    slotsWhere((s) => s.track === 'assistant' && s.warmup && s.mode === mode),
-  ));
   return {
     generatedAtUtc: file.generatedAtUtc,
     excluded: { simulated: file.records.filter((r) => r.dataKind === 'simulated').length, fixture: file.records.filter((r) => r.dataKind === 'fixture').length },
     workers: { modes, comparisons: [compare('L1', 'C1', blocks, views), compare('L1', 'H2', blocks, views)] },
-    assistant: { routes },
     notes: NOTES,
   };
 }
@@ -559,29 +507,12 @@ function comparisonLine(c: Comparison): string {
   return `  ${c.id}: ${head}. ${c.a} ${rate(c.completion.a)}; ${c.b} ${rate(c.completion.b)}.${excluded}${confounders}`;
 }
 
-function routeLine(r: AssistantRouteReport): string {
-  if (r.status === 'Not measured') {
-    return `  ${r.mode}: Not measured.${r.attempts.missing > 0 ? ` ${r.attempts.missing} planned requests have no record.` : ''}`;
-  }
-  const g = r.generationComplete;
-  const f = r.firstOutput;
-  const parts = [
-    `${rate(r.completion)}${g.median !== null ? `; complete response median ${formatMs(g.median)} (n=${g.n})` : ''}. (slots: ${r.slotCompletion.passed} of ${r.slotCompletion.of} passed)`,
-    `First output: ${f.median !== null ? `median ${formatMs(f.median)} (n=${f.n})` : 'not available'}.`,
-    `Routing ${r.routing.correct} of ${r.routing.of} correct; schema ${r.schema.valid} of ${r.schema.of} valid; ${r.warmups} warm-ups excluded from timing.`,
-    supersededText(r.superseded),
-    `Spend: ${r.spend.text}.`,
-  ];
-  return `  ${r.mode}: ${parts.filter(Boolean).join(' ')}`;
-}
-
 export function renderReport(report: Report): string {
   const lines = [`Benchmark report, generated ${report.generatedAtUtc}`, ''];
   const { simulated, fixture } = report.excluded;
   if (simulated + fixture > 0) lines.push(`Excluded, never evidence: ${simulated} simulated and ${fixture} fixture records.`, '');
   lines.push('Workers:', ...report.workers.modes.map(workerLine));
   lines.push('', 'Comparisons:', ...report.workers.comparisons.map(comparisonLine));
-  lines.push('', 'Assistant:', ...report.assistant.routes.map(routeLine));
   lines.push('', 'Notes:', ...report.notes.map((n) => `  - ${n}`));
   return clean(lines.join('\n'));
 }

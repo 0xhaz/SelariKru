@@ -20,7 +20,7 @@ import { freshStarterRepo, git, repoState } from './isolation.ts';
 import { openStack, type Stack } from './stack.ts';
 
 /**
- * Track B: worker delivery across L1, C1 and H2, driving the real product. Each trial gets a fresh clone of the
+ * Worker delivery across L1, C1 and H2, driving the real product. Each trial gets a fresh clone of the
  * Feedback Board starter at the pinned SHA, a fresh database schema, a fresh project, run and runner enrolment, and a
  * fresh sandbox runtime with its own agent home, so no implementation, memory or session carries from one trial to
  * the next. Setup is timed separately. The deadline is the manifest's attempt timeout from coordinator acceptance.

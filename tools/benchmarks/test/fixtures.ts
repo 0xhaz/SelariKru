@@ -8,7 +8,7 @@ import type { RawRecord } from '../src/report.ts';
 /** Test data only. Every value here is synthetic; none is a measurement. */
 
 export const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
-// A frozen copy of the tracked manifest as it was before the first real cohort (Track A, 2026-11-12). The tracked file now carries that
+// A frozen copy of the tracked manifest as it was before the first real cohort (2026-11-12). The tracked file now carries that
 // cohort's values, authorisation and start stamp; the tests need the unresolved, unauthorised, unstarted state.
 export const FIXTURE_MANIFEST_PATH = join(REPO_ROOT, 'tools/benchmarks/test/data/manifest-pre-cohort.json');
 export const fixtureManifestText = (): string => readFileSync(FIXTURE_MANIFEST_PATH, 'utf8');
@@ -20,8 +20,8 @@ export const SECRET = 'sk-ant-api03-ABCDEFGHIJKLMNOPQRSTUVWXYZ012345';
 /** The fixture manifest with every required field resolved, both cloud modes available, and its seed and order frozen. */
 export function resolvedManifest(over: (m: Manifest) => void = () => {}): Manifest {
   const m = parseManifest(fixtureManifestText()).manifest;
-  // The tracked manifest may carry a real cohort's start stamps (Track A, 2026-11-12); the tests start from an unstarted copy.
-  m.starts = { ...m.starts, workers: null, assistant: null };
+  // The tracked manifest may carry a real cohort's start stamps (2026-11-12); the tests start from an unstarted copy.
+  m.starts = { ...m.starts, workers: null };
   m.cohortId = 'cohort-2026-11';
   // The T8.1 tests exercise the API-key path; the tracked manifest's mode (D6) is cli_login, tested on its own.
   m.credentials = { ...m.credentials, mode: 'api_key' };
@@ -30,18 +30,16 @@ export function resolvedManifest(over: (m: Manifest) => void = () => {}): Manife
     harness: 'claude-code', harnessVersion: '2.1.0', codingModel: 'claude-sonnet-5-5', inferenceProvider: 'anthropic', modelSettings: 'default', accountTier: 'tier-2', priceReference: 'rc-2026-11',
     localHost: 'arm64-laptop', cloudBackend: 'cloud-run', imageDigest: `sha256:${'4'.repeat(64)}`, verificationEnvironment: 'verifier-image', cpuRamLimitsVerified: true, verifierHostFrozen: true,
   };
-  m.assistant = { ...m.assistant, sdkVersion: '12.5.0', browserVersion: 'Chrome 140', origin: 'https://selarikru.web.app', cloudModel: 'gemini-2.5-flash', deviceModel: 'gemini-nano', appCheckReadiness: 'verified' };
   m.workers = { ...m.workers, repairPolicy: 'two repairs per task revision', requiredModes: m.workers.requiredModes.map((r) => ({ ...r, availability: 'supported', unavailableReason: null })) };
   m.proposedVariableBudgetUsd = { ...m.proposedVariableBudgetUsd, status: 'authorized', payer: 'project owner', authorizedBy: 'owner', authorizedAtUtc: '2026-11-15T09:00:00.000Z' };
   over(m);
   return freezeOrder(m, 'seed-7f1e', '2026-11-15T10:00:00.000Z');
 }
 
-/** Both tracks started: the stamped manifest and the two cohort-start files. */
+/** The workers track started: the stamped manifest and its cohort-start file. */
 export function started(manifest: Manifest = resolvedManifest()): { manifest: Manifest; starts: StartRecords } {
   const w = recordStart(manifest, 'workers', '2026-11-16T09:00:00.000Z');
-  const a = recordStart(w.manifest, 'assistant', '2026-11-16T09:05:00.000Z');
-  return { manifest: a.manifest, starts: { workers: w.start, assistant: a.start } };
+  return { manifest: w.manifest, starts: { workers: w.start } };
 }
 
 /**
@@ -113,42 +111,6 @@ export function rawWorker(o: WorkerOver): RawRecord {
     failures: status === 'failed' || status === 'timed_out' || status === 'denied_start' ? [{ category: status, detail: o.failureDetail ?? null }] : [],
     confounders: [],
     artifactReferences: verified ? [`#/evidence?run=${trialId}`] : [],
-  };
-}
-
-export interface AssistantOver {
-  readonly route: 'ONLY_ON_DEVICE' | 'ONLY_IN_CLOUD';
-  readonly index: number;
-  readonly ms?: number;
-  readonly firstMs?: number | null;
-  readonly observed?: 'ON_DEVICE' | 'IN_CLOUD' | null;
-  readonly warmup?: boolean;
-  readonly status?: RawRecord['status'];
-}
-
-export function rawAssistant(o: AssistantOver): RawRecord {
-  const status = o.status ?? 'completed';
-  const ran = status !== 'not_run';
-  const device = o.route === 'ONLY_ON_DEVICE';
-  const trialId = `a-${device ? 'dev' : 'cloud'}-${o.index}${o.warmup ? '-w' : ''}`;
-  const ms = o.ms ?? 1000 + o.index * 10;
-  const fixtureId = `brief-${String((o.index % 10) + 1).padStart(2, '0')}`;
-  const slotId = o.warmup ? `assistant/warmup/${o.route}/${(o.index % 2) + 1}` : `assistant/${o.route}/${fixtureId}/rep-${Math.floor(o.index / 10) + 1}`;
-  return {
-    dataKind: 'measured', status, track: 'assistant', trialId, mode: o.route, blockId: null, attemptId: `${trialId}-a1`, slotId, slotAttempt: 1,
-    configuration: { candidateSha: null, inferenceDestination: device ? 'device' : 'cloud', providerAccountReference: null, credentialMode: null, accountTier: null, credentialPath: null, agentState: null, cacheCondition: 'warm', localHost: null, cloudHost: null },
-    assistant: {
-      fixtureId, requestedMode: o.route, observedInferenceSource: ran ? (o.observed === undefined ? (device ? 'ON_DEVICE' : 'IN_CLOUD') : o.observed) : null, sdkVersion: '12.5.0', schemaValid: ran ? true : null, warmup: o.warmup ?? false,
-      payloadSha256: '9'.repeat(63) + String(o.index % 10), semanticReview: { reviewer: null, routeLabelHidden: null, retainedFacts: null, missingFacts: null, inventedRequirements: null },
-      providerInputTokens: null, providerOutputTokens: null, inputBytes: ran ? 2048 : null, outputBytes: ran ? 512 : null,
-    },
-    timings: { clockDomain: ran ? 'browser-monotonic' : null, startedAtUtc: null, endedAtUtc: null, firstOutputMs: ran ? (o.firstMs === undefined ? null : o.firstMs) : null, generationCompleteMs: ran ? ms : null, schemaValidationMs: null, endToEndVerifiedMs: null, queueMs: null, startupMs: null, implementationMs: null, integrationMs: null, verificationMs: null, initialSetupMs: null, modelDownloadMs: null },
-    resources: { localWorkerHours: null, cloudWorkerHours: null, integrationAndVerificationHours: null, workerHoursProvenance: 'unavailable', workerHoursSource: null, requestedVcpus: null, requestedMemoryGib: null, peakRssMiB: null, energyKwh: null, providerUsageByRole: [], usageCoverage: 'none', integrationAndVerificationHoursAreSubsetOfHostTotals: true },
-    cost: { currency: 'USD', platformPaidActual: null, platformPaidEstimated: null, customerDirectActual: null, allocatedFixedCost: null, localHardwareEnergyCost: null, localCostProvenance: 'unavailable', localCostSource: null, rateCardVersion: null, settlementStatus: 'unavailable', exclusions: [] },
-    humanMinutes: { initialSetup: null, scoping: null, intervention: null, correction: null, review: null, permittedAction: null, provenance: 'unavailable', source: null },
-    quality: { allRequiredChecksPassed: null, criteria: [], withinDeclaredLimits: null },
-    operations: { repairCount: null, deniedActionCount: null, cleanupConfirmed: null, externalPrUrl: null, humanIntervened: false, permittedHumanActions: null },
-    failures: [], confounders: [], artifactReferences: ran ? [`#/evidence?run=${trialId}`] : [],
   };
 }
 

@@ -21,73 +21,9 @@
       "workers/block-4/C1",
       "workers/block-5/L1",
       "workers/block-5/H2",
-      "workers/block-5/C1",
-      "assistant/warmup/ONLY_IN_CLOUD/1",
-      "assistant/warmup/ONLY_IN_CLOUD/2",
-      "assistant/warmup/ONLY_ON_DEVICE/1",
-      "assistant/warmup/ONLY_ON_DEVICE/2",
-      "assistant/ONLY_ON_DEVICE/brief-06/rep-1",
-      "assistant/ONLY_IN_CLOUD/brief-05/rep-2",
-      "assistant/ONLY_IN_CLOUD/brief-03/rep-3",
-      "assistant/ONLY_IN_CLOUD/brief-06/rep-2",
-      "assistant/ONLY_ON_DEVICE/brief-02/rep-1",
-      "assistant/ONLY_ON_DEVICE/brief-01/rep-2",
-      "assistant/ONLY_ON_DEVICE/brief-02/rep-2",
-      "assistant/ONLY_ON_DEVICE/brief-08/rep-3",
-      "assistant/ONLY_ON_DEVICE/brief-08/rep-1",
-      "assistant/ONLY_ON_DEVICE/brief-09/rep-1",
-      "assistant/ONLY_IN_CLOUD/brief-08/rep-3",
-      "assistant/ONLY_ON_DEVICE/brief-09/rep-3",
-      "assistant/ONLY_IN_CLOUD/brief-02/rep-2",
-      "assistant/ONLY_IN_CLOUD/brief-06/rep-1",
-      "assistant/ONLY_ON_DEVICE/brief-07/rep-2",
-      "assistant/ONLY_ON_DEVICE/brief-02/rep-3",
-      "assistant/ONLY_ON_DEVICE/brief-05/rep-1",
-      "assistant/ONLY_ON_DEVICE/brief-03/rep-1",
-      "assistant/ONLY_IN_CLOUD/brief-08/rep-2",
-      "assistant/ONLY_ON_DEVICE/brief-04/rep-3",
-      "assistant/ONLY_IN_CLOUD/brief-04/rep-2",
-      "assistant/ONLY_IN_CLOUD/brief-07/rep-1",
-      "assistant/ONLY_IN_CLOUD/brief-01/rep-2",
-      "assistant/ONLY_IN_CLOUD/brief-04/rep-1",
-      "assistant/ONLY_IN_CLOUD/brief-04/rep-3",
-      "assistant/ONLY_ON_DEVICE/brief-08/rep-2",
-      "assistant/ONLY_IN_CLOUD/brief-02/rep-1",
-      "assistant/ONLY_ON_DEVICE/brief-07/rep-3",
-      "assistant/ONLY_IN_CLOUD/brief-10/rep-3",
-      "assistant/ONLY_IN_CLOUD/brief-10/rep-2",
-      "assistant/ONLY_ON_DEVICE/brief-09/rep-2",
-      "assistant/ONLY_IN_CLOUD/brief-07/rep-2",
-      "assistant/ONLY_IN_CLOUD/brief-09/rep-2",
-      "assistant/ONLY_ON_DEVICE/brief-01/rep-3",
-      "assistant/ONLY_ON_DEVICE/brief-01/rep-1",
-      "assistant/ONLY_ON_DEVICE/brief-03/rep-2",
-      "assistant/ONLY_ON_DEVICE/brief-05/rep-3",
-      "assistant/ONLY_IN_CLOUD/brief-09/rep-3",
-      "assistant/ONLY_IN_CLOUD/brief-05/rep-1",
-      "assistant/ONLY_ON_DEVICE/brief-03/rep-3",
-      "assistant/ONLY_ON_DEVICE/brief-10/rep-1",
-      "assistant/ONLY_ON_DEVICE/brief-10/rep-3",
-      "assistant/ONLY_ON_DEVICE/brief-06/rep-3",
-      "assistant/ONLY_IN_CLOUD/brief-03/rep-1",
-      "assistant/ONLY_IN_CLOUD/brief-07/rep-3",
-      "assistant/ONLY_IN_CLOUD/brief-06/rep-3",
-      "assistant/ONLY_IN_CLOUD/brief-03/rep-2",
-      "assistant/ONLY_ON_DEVICE/brief-05/rep-2",
-      "assistant/ONLY_ON_DEVICE/brief-07/rep-1",
-      "assistant/ONLY_ON_DEVICE/brief-06/rep-2",
-      "assistant/ONLY_IN_CLOUD/brief-09/rep-1",
-      "assistant/ONLY_IN_CLOUD/brief-01/rep-3",
-      "assistant/ONLY_ON_DEVICE/brief-04/rep-1",
-      "assistant/ONLY_IN_CLOUD/brief-02/rep-3",
-      "assistant/ONLY_IN_CLOUD/brief-10/rep-1",
-      "assistant/ONLY_IN_CLOUD/brief-05/rep-3",
-      "assistant/ONLY_ON_DEVICE/brief-04/rep-2",
-      "assistant/ONLY_IN_CLOUD/brief-01/rep-1",
-      "assistant/ONLY_IN_CLOUD/brief-08/rep-1",
-      "assistant/ONLY_ON_DEVICE/brief-10/rep-2"
+      "workers/block-5/C1"
     ],
-    "orderSha256": "58dacdf934e10474e5058075777e757bc6d48dc3747d1b6e73f2f1361db355d0",
+    "orderSha256": "0dde53423bc9cd6956488f99fe2cf45b8810449bff09442fc9240e8606084b00",
     "frozenAtUtc": "2026-11-12T11:46:29.538Z",
     "freezeBeforeStart": true
   },
@@ -118,39 +54,6 @@
     "mode": "cli_login",
     "apiKeyEnv": "ANTHROPIC_API_KEY",
     "checkedBy": "presence_only_never_printed"
-  },
-  "assistant": {
-    "fixtureFile": "apps/control-web/src/features/assistant/data/brief-fixtures.json",
-    "fixtureIds": [
-      "brief-01",
-      "brief-02",
-      "brief-03",
-      "brief-04",
-      "brief-05",
-      "brief-06",
-      "brief-07",
-      "brief-08",
-      "brief-09",
-      "brief-10"
-    ],
-    "requestedModes": [
-      "ONLY_ON_DEVICE",
-      "ONLY_IN_CLOUD"
-    ],
-    "expectedObservedSources": [
-      "ON_DEVICE",
-      "IN_CLOUD"
-    ],
-    "repetitionsPerFixture": 3,
-    "excludedWarmupsPerRoute": 2,
-    "setupTimeoutSeconds": 1800,
-    "coldStartCohort": "not_planned",
-    "sdkVersion": "13.1.0",
-    "browserVersion": "Google Chrome 157.0.8103.52 (macOS)",
-    "origin": "http://127.0.0.1:5175",
-    "cloudModel": "gemini-3.5-flash-lite",
-    "deviceModel": "Gemini Nano 4 (Gemma 4) through Chrome built-in AI, Prompt API use case prompt_api_gemma4, Chrome component gemma4_component 2026.8.7.929",
-    "appCheckReadiness": "verified"
   },
   "workers": {
     "attemptsPerRequiredMode": 5,
@@ -202,7 +105,6 @@
     "total": 60,
     "codingPlanningVerificationModelsAndTools": 50,
     "cloudRuntime": 5,
-    "assistantInference": 5,
     "status": "authorized",
     "payer": "0xhaz (owner)",
     "authorizedBy": "0xhaz (owner)",
@@ -230,17 +132,9 @@
     "blockOnUnfrozenSeedAndOrder": true
   },
   "starts": {
-    "workers": null,
-    "assistant": {
-      "startedAtUtc": "2026-11-12T13:51:21.683Z",
-      "manifestSha256": "ddf7806d48662795e3e341b7cd93067a95544780f170ca36b1b969f3e2762ea4"
-    }
+    "workers": null
   },
   "protocolNotes": [
-    {
-      "id": "payload-sha256",
-      "text": "assistant.payloadSha256 is the sha-256 of the logical payload: the UTF-8 system instruction followed by the prompt, which is the fixture prompt plus its allowed requirement IDs in fixed order. It is not a hash of the wire request."
-    },
     {
       "id": "requirement-id-narrowing",
       "text": "Each request narrows the requirementId enum to that fixture's allowed IDs; validation keeps the unmodified shared schema and checks returned IDs against the fixture. Adopted before any cohort started."
@@ -279,7 +173,7 @@
     },
     {
       "id": "slot-grammar",
-      "text": "Slots are the entries of randomization.order: workers/block-<n>/<mode> for a worker trial (its blockId is block-<n>), assistant/<route>/<fixtureId>/rep-<n> for a measured assistant request, and assistant/warmup/<route>/<n> for an excluded warm-up (assistant.warmup is true). slotAttempt runs 1..n within a slot with no gaps."
+      "text": "Slots are the entries of randomization.order: workers/block-<n>/<mode> for a worker trial (its blockId is block-<n>). slotAttempt runs 1..n within a slot with no gaps."
     },
     {
       "id": "replacement-rule",
@@ -302,28 +196,16 @@
       "text": "C1 and H2 need cloud capacity. Until it exists they are recorded not_run with failure category cloud_unavailable, once per slot, and never faked. The T6.7 cloud-location runner is a local process, so it does not count as cloud for this benchmark."
     },
     {
-      "id": "assistant-requests",
-      "text": "Each assistant request is single-turn on a new model instance, sent through the bench page in the owner's Chrome in the frozen order. Warm-up k sends fixture k in fixture order. A response whose inferenceSource is not the route's, or is missing or unknown, is a routing failure (status failed). firstOutputMs is null when the call does not stream. Model download and setup go to a separate setup ledger, never onto a record. Bytes are recorded as bytes; provider tokens only where the SDK reports them."
-    },
-    {
       "id": "credentials-d6",
       "text": "D6: local benchmarks use the owner's existing Claude Code CLI login (credentials.mode cli_login), not an API key. Preflight then checks, read-only with `claude auth status`, that the claude CLI is present and logged in, keeping only that flag: no account details are kept or printed and no token is read. In api_key mode it checks credentials.apiKeyEnv by presence only. Every worker record carries configuration.credentialMode and configuration.accountTier, and the report names an account confounder whenever two compared modes ran under different credential modes or account tiers."
     },
     {
       "id": "budget-d4",
-      "text": "D4 is approved at $60 variable spend: $50 coding, planning and verification models and tools, $5 cloud runtime, $5 assistant inference. The manifest stays proposal_not_authorized until the owner marks it authorized, with payer, approver and time, at cohort start."
-    },
-    {
-      "id": "cdp-profile",
-      "text": "Track A drives the owner's Chrome over CDP. Start a separate Chrome profile for it, never the owner's everyday one: chrome --remote-debugging-port=9222 --user-data-dir=<a dedicated benchmark profile directory>. In that profile, sign in to the control web as the owner, open the bench page (built with VITE_BENCH_PAGE=1), and download the on-device model in that profile before the cohort (its download is per profile). The runner accepts only a loopback CDP endpoint, finds the already-open bench tab, never opens or navigates one, and disconnects when done. A VITE_BENCH_PAGE=1 build deployed to the origin is reachable by any signed-in user of that origin, so deploy it only for the cohort and redeploy the default build straight after."
+      "text": "D4 is approved at $60 variable spend: $50 coding, planning and verification models and tools, $5 cloud runtime. The manifest stays proposal_not_authorized until the owner marks it authorized, with payer, approver and time, at cohort start."
     },
     {
       "id": "coding-workers",
       "text": "Worker trials run with codingWorkers set to claude_code: the benchmark measures Claude Code coding workers, which call a model API outside Firebase AI Logic. That is outside the hackathon build's AI path, where coding workers are off and accepted changes are applied with no model. Each worker record says so in configuration.codingWorkers."
-    },
-    {
-      "id": "assistant-environment-2026-11-12",
-      "text": "Track A environment as confirmed by the owner on 2026-11-12 in Chrome 157.0.8103.52 (macOS) with the flag #gemma4-for-built-in-ai enabled. The on-device model is Chrome's gemma4_component 2026.8.7.929 behind the Prompt API use case prompt_api_gemma4 (\"Gemini Nano 4\" through Chrome built-in AI). The cloud model is the adapter's pinned gemini-3.5-flash-lite through Firebase AI Logic, firebase 13.1.0 (@firebase/ai 3.0.0). appCheckReadiness verified means the local App Check debug provider (dev only, with a debug token registered by the owner for their profile): a real device call and a real cloud call both succeeded on 2026-11-12. The schema has no separate value for a debug provider, and this is not a production attestation. The CDP profile used for the cohort is a separate profile and needs its own debug token."
     }
   ],
   "resultTemplate": "fixtures/benchmarks/result.template.json",

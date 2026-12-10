@@ -8,7 +8,7 @@ import { main } from '../src/cli.ts';
 import type { Manifest } from '../src/manifest.ts';
 import { PublishError, preparePublish, REDACTED_VALUE } from '../src/publish.ts';
 import { exportResults, recordHash } from '../src/report.ts';
-import { FIXTURE_MANIFEST_PATH, SECRET, pairedWorkers, rawAssistant, rawWorker, resolvedManifest, started, verifierTree } from './fixtures.ts';
+import { FIXTURE_MANIFEST_PATH, SECRET, pairedWorkers, rawWorker, resolvedManifest, started, verifierTree } from './fixtures.ts';
 import { watchNetwork } from './network.ts';
 
 const cohort = started();
@@ -126,7 +126,7 @@ describe('the benchmark CLI', () => {
   it('preflight, record-start, report and publish read and write files only: no fetch, socket, request or lookup', async () => {
     const { manifestPath, tree } = setUp();
     const recordsPath = join(dir, 'records.json');
-    writeFileSync(recordsPath, JSON.stringify([...pairedWorkers(3), rawWorker({ mode: 'L1', block: 4, status: 'failed', failureDetail: SECRET }), rawAssistant({ route: 'ONLY_IN_CLOUD', index: 0 })]));
+    writeFileSync(recordsPath, JSON.stringify([...pairedWorkers(3), rawWorker({ mode: 'L1', block: 4, status: 'failed', failureDetail: SECRET })]));
     const resultsPath = join(dir, 'results.json');
     const publicPath = join(dir, 'public', 'benchmark-results.json');
 
@@ -136,7 +136,6 @@ describe('the benchmark CLI', () => {
       codes = [
         await main(['preflight', '--manifest', manifestPath, ...tree], io()),
         await main(['record-start', '--track', 'workers', '--manifest', manifestPath, ...tree], io()),
-        await main(['record-start', '--track', 'assistant', '--manifest', manifestPath, ...tree], io()),
         await main(['report', '--manifest', manifestPath, '--records', recordsPath, '--out', resultsPath], io()),
         await main(['publish', '--manifest', manifestPath, '--results', resultsPath, '--out', publicPath], io()),
       ];
@@ -144,7 +143,7 @@ describe('the benchmark CLI', () => {
       net.restore();
     }
     expect(net.calls()).toEqual([]);
-    expect(codes).toEqual([0, 0, 0, 0, 0]);
+    expect(codes).toEqual([0, 0, 0, 0]);
     expect(`${out.join('\n')}${err.join('\n')}`).not.toContain(SECRET);
     expect(existsSync(join(dir, 'cohort-start-workers.json'))).toBe(true);
     const published = BenchmarkFileSchema.parse(JSON.parse(readFileSync(publicPath, 'utf8')));
@@ -180,13 +179,14 @@ describe('the benchmark CLI', () => {
 
   it('record-start needs a passing preflight for the track it starts', async () => {
     const { manifestPath, tree } = setUp();
-    // No API key: workers are blocked, the assistant is not.
+    // No API key: workers are blocked.
     expect(await main(['record-start', '--track', 'workers', '--manifest', manifestPath, ...tree], io({}))).toBe(1);
     expect(err.join('\n')).toContain('api_key_missing: ANTHROPIC_API_KEY');
     expect(existsSync(join(dir, 'cohort-start-workers.json'))).toBe(false);
     expect(JSON.parse(readFileSync(manifestPath, 'utf8')).starts.workers).toBeNull();
-    expect(await main(['record-start', '--track', 'assistant', '--manifest', manifestPath, ...tree], io({}))).toBe(0);
-    expect(JSON.parse(readFileSync(manifestPath, 'utf8')).starts.assistant).toMatchObject({ startedAtUtc: '2026-11-21T08:30:00.000Z' });
+    // With the key present, the start is recorded.
+    expect(await main(['record-start', '--track', 'workers', '--manifest', manifestPath, ...tree], io())).toBe(0);
+    expect(JSON.parse(readFileSync(manifestPath, 'utf8')).starts.workers).toMatchObject({ startedAtUtc: '2026-11-21T08:30:00.000Z' });
   });
 
   it('record-start stamps the manifest before writing the file, and --repair writes a lost file from the stamp', async () => {

@@ -37,20 +37,17 @@ describe('T8.1 manifest loader and preflight', () => {
   });
 
   it('any unresolved required field blocks live dispatch', () => {
-    // The tracked fixture is a template: nothing in it is resolved, so neither track may dispatch.
+    // The tracked fixture is a template: nothing in it is resolved, so the track may not dispatch.
     const fixture = preflight(input(parseManifest(fixtureManifestText()).manifest, { env: {} }));
     expect(fixture.liveDispatch.workers.allowed).toBe(false);
-    expect(fixture.liveDispatch.assistant.allowed).toBe(false);
     expect(fixture.liveDispatch.workers.blockers).toEqual(expect.arrayContaining(['unresolved: cohortId', 'unresolved: repository.starterSha', 'unresolved: environment.codingModel', 'unresolved: workers.repairPolicy']));
-    expect(fixture.liveDispatch.assistant.blockers).toEqual(expect.arrayContaining(['unresolved: assistant.sdkVersion', 'unresolved: assistant.origin']));
 
-    // Resolved, both tracks may dispatch.
+    // Resolved, the track may dispatch.
     const ready = preflight(input(resolvedManifest()));
     expect(ready.liveDispatch.workers).toEqual({ allowed: true, blockers: [] });
-    expect(ready.liveDispatch.assistant).toEqual({ allowed: true, blockers: [] });
 
     // Each required field, on its own, blocks the track it belongs to with its name.
-    const cases: [string, 'workers' | 'assistant', (m: Manifest) => void][] = [
+    const cases: [string, 'workers', (m: Manifest) => void][] = [
       ['repository.starterSha', 'workers', (m) => { m.repository.starterSha = null; }],
       ['repository.verifierSha', 'workers', (m) => { m.repository.verifierSha = null; }],
       ['environment.harness', 'workers', (m) => { m.environment.harness = null; }],
@@ -58,8 +55,6 @@ describe('T8.1 manifest loader and preflight', () => {
       ['environment.cloudBackend', 'workers', (m) => { m.environment.cloudBackend = null; }],
       ['environment.cpuRamLimitsVerified', 'workers', (m) => { m.environment.cpuRamLimitsVerified = false; }],
       ['workers.repairPolicy', 'workers', (m) => { m.workers.repairPolicy = null; }],
-      ['assistant.cloudModel', 'assistant', (m) => { m.assistant.cloudModel = null; }],
-      ['assistant.appCheckReadiness', 'assistant', (m) => { m.assistant.appCheckReadiness = 'unverified'; }],
     ];
     for (const [field, track, unset] of cases) {
       const r = preflight(input(resolvedManifest(unset)));
@@ -71,7 +66,6 @@ describe('T8.1 manifest loader and preflight', () => {
   it('budget authority (D4) blocks until the proposal is authorized by a named payer', () => {
     const unauthorized = preflight(input(resolvedManifest((m) => { m.proposedVariableBudgetUsd.status = 'proposal_not_authorized'; })));
     expect(unauthorized.liveDispatch.workers.blockers).toContain('budget_not_authorized');
-    expect(unauthorized.liveDispatch.assistant.blockers).toContain('budget_not_authorized');
     const noPayer = preflight(input(resolvedManifest((m) => { m.proposedVariableBudgetUsd.payer = null; })));
     expect(noPayer.liveDispatch.workers.blockers).toContain('unresolved: proposedVariableBudgetUsd.payer');
     expect(noPayer.checks.find((c) => c.id === 'budget_authority')?.status).toBe('block');
@@ -79,7 +73,6 @@ describe('T8.1 manifest loader and preflight', () => {
     const undated = preflight(input(resolvedManifest((m) => { m.proposedVariableBudgetUsd.authorizedAtUtc = null; })));
     expect(undated.liveDispatch.workers.allowed).toBe(false);
     expect(undated.liveDispatch.workers.blockers).toEqual(expect.arrayContaining(['budget_not_authorized', 'unresolved: proposedVariableBudgetUsd.authorizedAtUtc']));
-    expect(undated.liveDispatch.assistant.blockers).toContain('budget_not_authorized');
   });
 
   it('checks the API key (D6) by presence only and never prints it', () => {
@@ -99,7 +92,6 @@ describe('T8.1 manifest loader and preflight', () => {
     // What the files hash to now decides, not what HASHES.json says.
     const moved = preflight(input(resolvedManifest(), { verifier: { recorded: HASHES, recomputed: { ...HASHES, verifierSha256: '7'.repeat(64) } } }));
     expect(moved.liveDispatch.workers.blockers).toContain('verifier_not_frozen');
-    expect(moved.liveDispatch.assistant.blockers).toContain('verifier_not_frozen');
     const lock = preflight(input(resolvedManifest(), { verifier: { recorded: HASHES, recomputed: { ...HASHES, lockfileSha256: '8'.repeat(64) } } }));
     expect(lock.liveDispatch.workers.blockers).toContain('lockfile_not_frozen');
     const unknown = preflight(input(resolvedManifest(), { verifier: { recorded: HASHES, recomputed: null } }));
@@ -117,7 +109,6 @@ describe('T8.1 manifest loader and preflight', () => {
     const r = preflight(input(resolvedManifest((m) => { m.environment.verifierHostFrozen = false; })));
     expect(r.liveDispatch.workers.blockers).toContain('unresolved: environment.verifierHostFrozen');
     expect(r.liveDispatch.workers.blockers).toContain('verifier_host_not_frozen');
-    expect(r.liveDispatch.assistant.blockers).not.toContain('verifier_host_not_frozen');
     expect(r.checks.find((c) => c.id === 'verifier_host')?.status).toBe('block');
   });
 
@@ -133,10 +124,9 @@ describe('T8.1 manifest loader and preflight', () => {
     expect(m.randomization.orderSha256).toBe(orderSha256(m.randomization.order));
     expect(m.randomization.frozenAtUtc).toBe('2026-11-15T10:00:00.000Z');
     expect(deriveOrder(m, 'seed-other')).not.toEqual(m.randomization.order);
-    // Every planned trial is in the order: 5 blocks x 3 modes, 2 warm-ups per route and 10 x 3 per route.
+    // Every planned trial is in the order: 5 blocks x 3 modes.
     expect(m.randomization.order.filter((e) => e.startsWith('workers/'))).toHaveLength(15);
-    expect(m.randomization.order.filter((e) => e.startsWith('assistant/warmup/'))).toHaveLength(4);
-    expect(m.randomization.order.filter((e) => e.startsWith('assistant/') && !e.includes('/warmup/'))).toHaveLength(60);
+    expect(m.randomization.order).toHaveLength(15);
 
     // A hand-edited order is not the frozen one.
     const edited = structuredClone(m);
@@ -172,15 +162,13 @@ describe('T8.1 manifest loader and preflight', () => {
     changed.proposedVariableBudgetUsd.codingPlanningVerificationModelsAndTools = 590;
     const r = preflight(input(changed, { starts }));
     expect(r.liveDispatch.workers.blockers).toContain('manifest_changed_after_start');
-    expect(r.liveDispatch.assistant.blockers).toContain('manifest_changed_after_start');
     // The stamp alone is enough to catch a change, with no file present.
     expect(preflight(input(changed, { starts: NO_STARTS })).liveDispatch.workers.blockers).toEqual(expect.arrayContaining(['manifest_changed_after_start', 'start_record_mismatch']));
     // A file with no stamp, or a stamp and a file that disagree, is a mismatch.
-    const unstamped = { ...manifest, starts: { workers: null, assistant: null } };
+    const unstamped = { ...manifest, starts: { workers: null } };
     expect(preflight(input(unstamped, { starts })).liveDispatch.workers.blockers).toContain('start_record_mismatch');
     const other = { ...starts, workers: { ...starts.workers!, startedAtUtc: '2026-11-17T00:00:00.000Z' } };
     expect(preflight(input(manifest, { starts: other })).liveDispatch.workers.blockers).toContain('start_record_mismatch');
-    expect(preflight(input(manifest, { starts: other })).liveDispatch.assistant.allowed).toBe(true);
   });
 
   it('repair reconciles a stamp with no file, or a file with no stamp, for the same cohort only', () => {
@@ -215,7 +203,7 @@ describe('T8.1 manifest loader and preflight', () => {
   it('unsupported modes remain visible', () => {
     // The tracked fixture: C1 and H2 wait for the coupon. They stay listed, as Not measured with the reason.
     const fixture = preflight(input(parseManifest(fixtureManifestText()).manifest));
-    expect(fixture.modes.map((m) => m.id)).toEqual(['L1', 'C1', 'H2', 'L2', 'C2', 'ONLY_ON_DEVICE', 'ONLY_IN_CLOUD']);
+    expect(fixture.modes.map((m) => m.id)).toEqual(['L1', 'C1', 'H2', 'L2', 'C2']);
     const c1 = fixture.modes.find((m) => m.id === 'C1')!;
     expect(c1).toMatchObject({ supported: false, status: 'Not measured', required: true });
     expect(c1.reason).toMatch(/coupon/);
@@ -236,7 +224,7 @@ describe('T8.1 manifest loader and preflight', () => {
   it('D6: the tracked manifest uses the owner\'s CLI login, and D4 is the approved $60 split but not marked authorized', () => {
     const m = parseManifest(fixtureManifestText()).manifest;
     expect(m.credentials.mode).toBe('cli_login');
-    expect(m.proposedVariableBudgetUsd).toMatchObject({ total: 60, codingPlanningVerificationModelsAndTools: 50, cloudRuntime: 5, assistantInference: 5, status: 'proposal_not_authorized', authorizedBy: null });
+    expect(m.proposedVariableBudgetUsd).toMatchObject({ total: 60, codingPlanningVerificationModelsAndTools: 50, cloudRuntime: 5, status: 'proposal_not_authorized', authorizedBy: null });
   });
 
   it('D6: in cli_login mode the API key is not asked for; the claude CLI must be present and logged in, checked without printing account details', () => {
@@ -261,8 +249,6 @@ describe('T8.1 manifest loader and preflight', () => {
     for (const [cliLogin, blocker] of cases) {
       const r = preflight(input(cli, { env: { ANTHROPIC_API_KEY: SECRET }, ...(cliLogin ? { cliLogin } : {}) }));
       expect(r.liveDispatch.workers.blockers).toContain(blocker);
-      // The assistant track uses no model credential of the worker harness.
-      expect(r.liveDispatch.assistant.blockers).not.toContain(blocker);
     }
     // api_key mode ignores the CLI entirely.
     expect(preflight(input(resolvedManifest(), { cliLogin: { present: false, loggedIn: null } })).liveDispatch.workers.allowed).toBe(true);
@@ -305,17 +291,10 @@ describe('T8.1 manifest loader and preflight', () => {
     expect(await sbxAnthropicSecret(async () => ({ code: 0, stdout: '(global) service anthropic' }))).toBeNull();
   });
 
-  it('M8: the preflight output carries the T8.5 runbook notes: a separate Chrome profile for CDP, with the device model downloaded in it', () => {
+  it('I4: the isolation note says what is actually true about agent state', () => {
     const m = parseManifest(fixtureManifestText()).manifest;
-    const note = m.protocolNotes.find((n) => n.id === 'cdp-profile');
-    expect(note?.text).toMatch(/--user-data-dir/);
-    expect(note?.text).toMatch(/device model/);
-    const text = formatPreflight(preflight(input(m)));
-    expect(text).toMatch(/T8\.5 runbook/);
-    expect(text).toMatch(/--remote-debugging-port=9222 --user-data-dir=/);
-    expect(text).toMatch(/download the on-device model in that profile/);
-    // I4: the isolation note says what is actually true about agent state.
     expect(m.protocolNotes.find((n) => n.id === 'worker-trial-isolation')?.text).toMatch(/sbx global anthropic service secret/);
+    expect(formatPreflight(preflight(input(m)))).not.toMatch(/Track A|--remote-debugging-port/);
   });
 });
 
