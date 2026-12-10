@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AGENT_KINDS } from './agents.ts';
 import { strongerLabel } from './brain.ts';
 import { INFERENCE_CHOICES } from './onboarding.ts';
 
@@ -84,7 +85,8 @@ export function effectiveRoutePolicy(input: RoutePolicyInput): EffectiveRoutePol
  * H13 adds the plan brief: `pmBrief` formats the owner's points and open questions on the device (always device only, never a cloud fallback); `pmVerify` checks
  * the approved brief in the cloud with Google Search grounding, and `pmVerifyNoWeb` is the same cloud call without web search, when web research is off.
  */
-export const ROUTE_STEP_KINDS = ['brief', 'criteria', 'plan', 'breakdown', 'patch', 'review', 'triage', 'prDescription', 'pmAnswer', 'pmResearch', 'pmPlan', 'pmDelegate', 'pmBrief', 'pmVerify', 'pmVerifyNoWeb'] as const;
+/** The agent kinds (`AGENT_KINDS`, defined in agents.ts). Kept under this name for the route code. */
+export const ROUTE_STEP_KINDS = AGENT_KINDS;
 /** The Project Manager's steps. */
 export const PM_STEP_KINDS = ['pmAnswer', 'pmResearch', 'pmPlan', 'pmDelegate', 'pmBrief', 'pmVerify', 'pmVerifyNoWeb'] as const;
 export const RouteStepKindSchema = z.enum(ROUTE_STEP_KINDS);

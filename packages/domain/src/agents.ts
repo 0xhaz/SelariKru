@@ -2,7 +2,6 @@ import { z } from 'zod';
 import { insideAllowedPaths, secretFileReason } from './checkpoint.ts';
 import { allowedPathProblem, validatePlanRevision } from './plan.ts';
 import { PLAN_TASK_ROLES } from './proposal.ts';
-import { ROUTE_STEP_KINDS, type RouteStepKind } from './route-policy.ts';
 import { SKILL_WORKSPACE_ROOT } from './skills.ts';
 import type { TaskSpec } from './task.ts';
 
@@ -13,8 +12,8 @@ import type { TaskSpec } from './task.ts';
  * Pure and browser-safe. The browser adapter validates every response against these before it calls a response `ok`; the server can run the same checks on anything a
  * person submits from a proposal.
  */
-export const AGENT_KINDS = ROUTE_STEP_KINDS;
-export type AgentKind = RouteStepKind;
+export const AGENT_KINDS = ['brief', 'criteria', 'plan', 'breakdown', 'patch', 'review', 'triage', 'prDescription', 'pmAnswer', 'pmResearch', 'pmPlan', 'pmDelegate', 'pmBrief', 'pmVerify', 'pmVerifyNoWeb'] as const;
+export type AgentKind = (typeof AGENT_KINDS)[number];
 
 export const AGENT_LIMITS = {
   criteria: 8,
