@@ -15,4 +15,5 @@ coverage/
 .pgdata/
 docs/
 workplan.md
+workplan-v2.md
 .local/
