@@ -16,19 +16,19 @@ const bundle = (over: Partial<BrainBundle> = {}): BrainBundle => BrainBundleSche
   ...over,
 });
 
-const task = { taskId: 't1', title: 'Add posting', description: 'TASK-TEXT people post feedback.', criteria: [{ id: 'AC-1', text: 'CRITERION-TEXT a post appears.' }, { id: 'AC-2', text: 'Empty posts are refused.' }], allowedPaths: ['src'] };
+const task = { taskId: 't1', title: 'Add posting', description: 'TASK-TEXT people post feedback.', criteria: [{ id: 'AC-1', text: 'CRITERION-TEXT a post appears.' }, { id: 'AC-2', text: 'Empty posts are refused.' }], allowedPaths: ['src'], classification: 'internal' as const };
 const common = { task, bundle: bundle() };
 const files = [{ path: 'src/app.ts', content: BASE, classification: 'internal' }];
 
 const INPUTS: { [K in PromptKind]: AgentInputs[K] } = {
   brief: common, criteria: common, plan: common, breakdown: common,
-  patch: { ...common, files, request: 'Rename line two.' },
+  patch: { ...common, files, request: 'Rename line two.', requestClassification: 'internal' },
   review: { ...common, diff: DIFF, files },
-  triage: { ...common, check: { checkId: 'unit', output: 'FAIL src/app.test.ts\nexpected 201, got 200' } },
+  triage: { ...common, check: { checkId: 'unit', output: 'FAIL src/app.test.ts\nexpected 201, got 200', classification: 'internal' } },
   prDescription: { ...common, diff: DIFF, files: [{ path: 'src/app.ts', classification: 'internal' }] },
-  pmAnswer: { ...common, question: 'What blocks the list screen?' },
-  pmPlan: { ...common, question: 'Plan posting.' },
-  pmDelegate: { ...common, question: 'Who takes what?', plan: { planRevision: 2, tasks: [{ taskId: 't1', title: 'Add posting', role: 'backend', status: 'ready' }], workers: [{ workerId: 'w1', name: 'Aisyah', role: 'backend', enabled: true }] } },
+  pmAnswer: { ...common, question: 'What blocks the list screen?', questionClassification: 'internal' },
+  pmPlan: { ...common, question: 'Plan posting.', questionClassification: 'internal' },
+  pmDelegate: { ...common, question: 'Who takes what?', questionClassification: 'internal', plan: { planRevision: 2, tasks: [{ taskId: 't1', title: 'Add posting', role: 'backend', status: 'ready' }], workers: [{ workerId: 'w1', name: 'Aisyah', role: 'backend', enabled: true }] } },
 };
 
 /** Builds, and fails the test with the refusal code if the builder refused. */
@@ -197,7 +197,7 @@ describe('context bundle and omissions', () => {
 
 describe('input bounds', () => {
   it('a check output over its cap is refused, never cut', () => {
-    expect(refusal('triage', { ...INPUTS.triage, check: { checkId: 'unit', output: 'x'.repeat(20_000) } })).toBe('check_output_too_large');
+    expect(refusal('triage', { ...INPUTS.triage, check: { checkId: 'unit', output: 'x'.repeat(20_000), classification: 'internal' } })).toBe('check_output_too_large');
   });
 
   it('a diff over its cap, or unreadable, is refused', () => {
@@ -318,7 +318,7 @@ describe('the Project Manager', () => {
 
   it('a plan from an approved brief: the brief, verdicts and answers are fenced; contradicted items are flagged, unclear ones listed as risks', () => {
     const brief = {
-      goal: 'Let people post feedback.', checked: 'web' as const,
+      goal: 'Let people post feedback.', checked: 'web' as const, classification: 'internal' as const,
       items: [{ id: 'P1', kind: 'requirement' as const, text: 'Posts are sorted newest first.', verdict: 'not_checkable' as const, explanation: 'A decision.' }, { id: 'P2', kind: 'fact' as const, text: 'Boards never moderate.', verdict: 'contradicted' as const, explanation: 'Most do.' }, { id: 'P3', kind: 'assumption' as const, text: 'Few posts a day.', verdict: 'unclear' as const, explanation: 'Unknown.' }],
       uncertainties: [{ id: 'U1', question: 'Do boards need moderation?', answer: 'Most moderate.', confidence: 'medium' as const }],
     };
@@ -333,7 +333,7 @@ describe('the Project Manager', () => {
   });
 
   it('a no-web brief reaches the plan labelled "not checked against the web"', () => {
-    const p = built('pmPlan', { ...INPUTS.pmPlan, brief: { goal: 'g', checked: 'no_web', items: [{ id: 'P1', kind: 'fact', text: 'x', verdict: 'inconsistent', explanation: 'e' }], uncertainties: [] } }).prompt;
+    const p = built('pmPlan', { ...INPUTS.pmPlan, brief: { goal: 'g', checked: 'no_web', classification: 'internal', items: [{ id: 'P1', kind: 'fact', text: 'x', verdict: 'inconsistent', explanation: 'e' }], uncertainties: [] } }).prompt;
     expect(p).toContain('not checked against the web');
     expect(p).toMatch(/P1 \(fact\): x \[CONTRADICTED: do not build on this\]/);
   });
@@ -355,5 +355,84 @@ describe('the file choice', () => {
     if (!r.ok) throw new Error(r.error);
     expect(r.value.listed).toHaveLength(200);
     expect(r.value.prompt).toContain('- and 5 more not listed');
+  });
+});
+
+describe('whole-input labels are checked before any prompt is built', () => {
+  type Carrier = { name: string; kind: PromptKind; with: (label: unknown) => unknown };
+  const CARRIERS: Carrier[] = [
+    { name: 'the task', kind: 'brief', with: (l) => ({ ...common, task: { ...task, classification: l } }) },
+    { name: 'the triage check output', kind: 'triage', with: (l) => ({ ...INPUTS.triage, check: { ...INPUTS.triage.check, classification: l } }) },
+    { name: 'the PM question (answer)', kind: 'pmAnswer', with: (l) => ({ ...INPUTS.pmAnswer, questionClassification: l }) },
+    { name: 'the PM question (delegate)', kind: 'pmDelegate', with: (l) => ({ ...INPUTS.pmDelegate, questionClassification: l }) },
+    { name: 'the PM question (plan)', kind: 'pmPlan', with: (l) => ({ ...INPUTS.pmPlan, questionClassification: l }) },
+    { name: 'the patch request', kind: 'patch', with: (l) => ({ ...INPUTS.patch, requestClassification: l }) },
+    { name: 'the plan brief', kind: 'pmPlan', with: (l) => ({ ...INPUTS.pmPlan, brief: { goal: 'BRIEF-CANARY', checked: 'web', classification: l, items: [], uncertainties: [] } }) },
+  ];
+  const run = (c: Carrier, label: unknown, opts: BuildOptions = {}) => buildAgentPrompt(c.kind, c.with(label) as never, opts);
+
+  describe.each(CARRIERS)('$name', (c) => {
+    it('internal and public pass', () => {
+      expect(run(c, 'internal').ok).toBe(true);
+      expect(run(c, 'public').ok).toBe(true);
+    });
+    it('secret is refused, even with allowRestricted', () => {
+      expect(run(c, 'secret')).toEqual({ ok: false, error: 'label_secret' });
+      expect(run(c, 'secret', { allowRestricted: true })).toEqual({ ok: false, error: 'label_secret' });
+    });
+    it('restricted is refused by default and passes only with allowRestricted', () => {
+      expect(run(c, 'restricted')).toEqual({ ok: false, error: 'label_restricted_not_allowed' });
+      expect(run(c, 'restricted', { allowRestricted: false })).toEqual({ ok: false, error: 'label_restricted_not_allowed' });
+      expect(run(c, 'restricted', { allowRestricted: true }).ok).toBe(true);
+    });
+    it('a missing or unknown label is refused, even with allowRestricted', () => {
+      expect(run(c, undefined)).toEqual({ ok: false, error: 'label_missing' });
+      expect(run(c, null, { allowRestricted: true })).toEqual({ ok: false, error: 'label_missing' });
+      expect(run(c, 'bogus', { allowRestricted: true })).toEqual({ ok: false, error: 'label_unknown' });
+    });
+  });
+
+  it('a refusal carries the code only, never the content', () => {
+    const r = run(CARRIERS.at(-1)!, 'secret');
+    expect(JSON.stringify(r)).not.toContain('BRIEF-CANARY');
+  });
+
+  it('the strongest label across the inputs decides', () => {
+    const mixed = { ...INPUTS.pmPlan, questionClassification: 'restricted' as const, brief: { goal: 'g', checked: 'web' as const, classification: 'secret' as const, items: [], uncertainties: [] } };
+    expect(buildAgentPrompt('pmPlan', mixed, { allowRestricted: true })).toEqual({ ok: false, error: 'label_secret' });
+  });
+
+  it('a patch with no request text needs no request label', () => {
+    expect(buildAgentPrompt('patch', { ...common, files, request: '  ' }).ok).toBe(true);
+  });
+
+  describe('the context bundle', () => {
+    it('a bundle built for a local destination counts as restricted, whatever it holds', () => {
+      const local = { ...common, bundle: bundle({ destination: 'local' }) };
+      expect(buildAgentPrompt('brief', local)).toEqual({ ok: false, error: 'label_restricted_not_allowed' });
+      expect(buildAgentPrompt('brief', local, { allowRestricted: true }).ok).toBe(true);
+    });
+    it('a cloud bundle counts as internal and passes', () => {
+      expect(buildAgentPrompt('brief', common).ok).toBe(true);
+    });
+    it('the file choice checks the task and bundle labels too', () => {
+      const listing = [{ path: 'src/app.ts', size: 30 }];
+      expect(buildFilePickPrompt({ ...common, bundle: bundle({ destination: 'local' }), listing })).toEqual({ ok: false, error: 'label_restricted_not_allowed' });
+      expect(buildFilePickPrompt({ ...common, task: { ...task, classification: 'secret' }, listing }, { allowRestricted: true })).toEqual({ ok: false, error: 'label_secret' });
+      expect(buildFilePickPrompt({ ...common, task: { ...task, classification: undefined as never }, listing })).toEqual({ ok: false, error: 'label_missing' });
+    });
+  });
+});
+
+describe('item labels that are not labels at all are withheld (review M1)', () => {
+  it('a history turn with an off-list label is left out and counted', () => {
+    const h = pmHistory([{ who: 'owner', text: 'BOGUS-TURN', classification: 'bogus' }, { who: 'owner', text: 'OK-TURN', classification: 'internal' }]);
+    expect(h.lines.join('\n')).not.toContain('BOGUS-TURN');
+    expect(h.leftOut).toBe(1);
+  });
+  it('a PR path with an off-list label is not listed', () => {
+    const p = built('prDescription', { ...INPUTS.prDescription, files: [{ path: 'src/app.ts', classification: 'bogus' }] }).prompt;
+    expect(p).not.toContain('src/app.ts (+1');
+    expect(p).toContain('1 other file changed (not listed)');
   });
 });

@@ -1,6 +1,12 @@
-import type { BrainBundle, BrainOmissionReason, PLAN_BRIEF_CONFIDENCE, PLAN_BRIEF_ITEM_KINDS, PLAN_BRIEF_NO_WEB_VERDICTS, PLAN_BRIEF_VERDICTS } from '@selarikru/domain';
+import type { BrainBundle, BrainClassification, BrainOmissionReason, PLAN_BRIEF_CONFIDENCE, PLAN_BRIEF_ITEM_KINDS, PLAN_BRIEF_NO_WEB_VERDICTS, PLAN_BRIEF_VERDICTS } from '@selarikru/domain';
 
-/** What each agent kind reads. Labels are data-rule labels (public, internal, restricted, secret); a missing label counts as restricted. */
+/**
+ * What each agent kind reads. Labels are data-rule labels (public, internal, restricted, secret).
+ *
+ * Whole-input labels (the task, the triage check output, the owner's question, the patch request, the approved brief, and the context bundle by where it was built)
+ * are checked before any prompt is built: secret is always refused, restricted is refused unless the caller allows it, and a missing or unknown label is always
+ * refused. Item labels (files, history turns, PR paths, plan tasks) are filtered inside the prompt instead: only public and internal items are carried.
+ */
 
 export interface AgentTask {
   readonly taskId: string;
@@ -10,6 +16,8 @@ export interface AgentTask {
   readonly criteria: readonly { readonly id: string; readonly text: string }[];
   /** The paths the task may change. None: it may change nothing. */
   readonly allowedPaths: readonly string[];
+  /** The task's strongest label (title, description, criteria). Missing: the call is refused. */
+  readonly classification: BrainClassification;
 }
 
 /** A path and its label. A path with no label, or a missing label, counts as restricted. */
@@ -25,7 +33,7 @@ export interface AgentFile extends AgentPathLabel {
 
 export interface AgentBaseInput {
   readonly task: AgentTask;
-  /** The task context bundle served for this call. Null: none was served. */
+  /** The task context bundle served for this call. Null: none was served. A bundle built for a `local` destination counts as restricted, whatever it holds. */
   readonly bundle: BrainBundle | null;
 }
 
@@ -41,6 +49,8 @@ export interface PmTurn {
 export interface PmInput extends AgentBaseInput {
   /** The owner's question. */
   readonly question: string;
+  /** The question's label. Missing: the call is refused. */
+  readonly questionClassification: BrainClassification;
   /** Earlier turns, newest last. The prompt carries a bounded, filtered summary of them (`pmHistory`). */
   readonly history?: readonly PmTurn[];
 }
@@ -58,6 +68,8 @@ type ItemKind = (typeof PLAN_BRIEF_ITEM_KINDS)[number];
 export interface PlanBriefForPlan {
   readonly goal: string;
   readonly checked: 'web' | 'no_web';
+  /** The brief's label. Missing: the call is refused. */
+  readonly classification: BrainClassification;
   readonly items: readonly { readonly id: string; readonly kind: ItemKind; readonly text: string; readonly verdict?: (typeof PLAN_BRIEF_VERDICTS)[number] | (typeof PLAN_BRIEF_NO_WEB_VERDICTS)[number]; readonly explanation?: string }[];
   readonly uncertainties: readonly { readonly id: string; readonly question: string; readonly answer?: string; readonly confidence?: (typeof PLAN_BRIEF_CONFIDENCE)[number] }[];
 }
@@ -71,12 +83,15 @@ export interface AgentInputs {
     readonly files: readonly AgentFile[];
     /** What the person asked for, if anything beyond the task. */
     readonly request?: string | undefined;
+    /** The request text's label. Missing while there is request text: the call is refused. */
+    readonly requestClassification?: BrainClassification;
     /** A re-ask: the check's refusals of the last answer, as `<json path> <code>`. Only known patch check codes are used; the last answer's own text is never sent back. */
     readonly priorIssues?: readonly string[];
   };
   /** `files`: the changed files before the change, with their labels. Every path the diff touches takes its label from here; a path not here counts as restricted. */
   readonly review: AgentBaseInput & { readonly diff: string; readonly files: readonly AgentFile[] };
-  readonly triage: AgentBaseInput & { readonly check: { readonly checkId: string; readonly output: string } };
+  /** The check output carries its own label. Missing: the call is refused. */
+  readonly triage: AgentBaseInput & { readonly check: { readonly checkId: string; readonly output: string; readonly classification: BrainClassification } };
   /** `files`: labels of the changed paths. Only allowed, labelled paths are listed. */
   readonly prDescription: AgentBaseInput & { readonly diff: string; readonly files?: readonly AgentPathLabel[] };
   readonly pmAnswer: PmInput;

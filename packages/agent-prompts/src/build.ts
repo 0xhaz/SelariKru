@@ -4,6 +4,7 @@ import {
 } from '@selarikru/domain';
 import { AGENT_PROMPTS, FILE_PICK_PROMPT, type PromptKind } from './catalog.ts';
 import { PR_SUMMARY_MAX_PATHS, labelFor, pmHistory, prPaths, safePath, selectFiles, shareable } from './filters.ts';
+import { inputLabels, labelRefusal, type LabelOptions } from './labels.ts';
 import type { AgentBaseInput, AgentFile, AgentInputs, AgentOmission, PlanBriefForPlan, PmInput, PmPlanScope } from './inputs.ts';
 import { narrowSchema, type JsonSchema } from './onboarding.ts';
 
@@ -26,7 +27,7 @@ export interface AgentPrompt {
   readonly check: AgentCheckContext;
 }
 
-export interface BuildOptions {
+export interface BuildOptions extends LabelOptions {
   /** The per-call delimiter nonce. Default: 96 random bits. Tests pass a fixed sequence. */
   readonly newNonce?: () => string;
 }
@@ -236,10 +237,13 @@ function schemaFor(kind: PromptKind, check: AgentCheckContext): JsonSchema {
 }
 
 /**
- * The system instruction, prompt and output schema for one agent call. Refused (a code, never content) when the call cannot be built: no criterion IDs for an output
+ * The system instruction, prompt and output schema for one agent call. Refused (a code, never content) when the call cannot be built: a whole input labelled secret,
+ * unlabelled, or restricted without `allowRestricted` (see labels.ts); no criterion IDs for an output
  * that cites them, an unreadable or other task's context bundle, an input over its cap, an unreadable or unsafe diff, or a nonce that collides five times.
  */
 export function buildAgentPrompt<K extends PromptKind>(kind: K, input: AgentInputs[K], opts: BuildOptions = {}): Result<AgentPrompt, string> {
+  const label = labelRefusal(inputLabels(kind, input), opts);
+  if (label !== null) return err(label);
   if (AGENT_CITES_CRITERIA[kind] && input.task.criteria.length === 0) return err('no_allowed_requirement_ids');
   const nonce = pickNonce(fencedContent(kind, input), opts);
   if (nonce === null) return err('delimiter_collision');
@@ -262,10 +266,13 @@ export interface FilePickPrompt {
 }
 
 /**
- * The patch agent's file choice, when matching names found nothing: the task and a listing (paths and sizes only, never contents). The answer is usable only if every
+ * The patch agent's file choice, when matching names found nothing: the task and a listing (paths and sizes only, never contents). The task and bundle labels are
+ * checked as for `buildAgentPrompt`. The answer is usable only if every
  * path it names is in `listed`.
  */
-export function buildFilePickPrompt(input: AgentBaseInput & { readonly listing: readonly { readonly path: string; readonly size: number }[]; readonly priorIssues?: readonly string[] }): Result<FilePickPrompt, string> {
+export function buildFilePickPrompt(input: AgentBaseInput & { readonly listing: readonly { readonly path: string; readonly size: number }[]; readonly priorIssues?: readonly string[] }, opts: LabelOptions = {}): Result<FilePickPrompt, string> {
+  const label = labelRefusal(inputLabels('patch', input), opts);
+  if (label !== null) return err(label);
   const listed = input.listing.slice(0, PICK_LISTED_MAX);
   const omissions: AgentOmission[] = [];
   const head = header(input, omissions);
