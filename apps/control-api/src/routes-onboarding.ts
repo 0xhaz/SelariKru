@@ -464,7 +464,7 @@ export function registerOnboardingRoutes(app: FastifyInstance, ctx: AppContext):
   app.post('/v1/onboarding/assist-review', auth, async (req, reply) => {
     ownerOf(req);
     const body = parseBody(AssistReviewRequestSchema, req.body);
-    if (body.restricted === true) throw new AppError(422, 'restricted_stays_local', 'A draft made from restricted text stays on your device, so it cannot be applied here.');
+    if (body.restricted === true) throw new AppError(422, 'restricted_stays_local', 'A draft made from restricted text is not applied by the server, so it cannot be applied here.');
     if (body.projectId !== undefined) await requireOnboarding(db, tenantId, body.projectId);
     if (body.envelope.status !== 'ok' || body.envelope.operation !== 'draftBrief') throw new AppError(422, 'proposal_not_acceptable', 'This proposal cannot be used.', { reason: body.envelope.status === 'ok' ? 'wrong_operation' : `status_${body.envelope.status}` });
     const v = validateProposal(body.envelope.data, { operation: 'draftBrief', allowedRequirementIds: [...ASSIST_CRITERIA_IDS], forbiddenMandatoryScope: [] });

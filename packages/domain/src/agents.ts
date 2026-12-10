@@ -6,7 +6,7 @@ import { SKILL_WORKSPACE_ROOT } from './skills.ts';
 import type { TaskSpec } from './task.ts';
 
 /**
- * The agent catalog's outputs (plan.md §4.3). Each AI step of a task is one Firebase AI Logic agent: a role prompt, the task's route, bounded read-only inputs, and one
+ * The agent catalog's outputs (plan.md §4.3). Each AI step of a task is one agent: a role prompt, bounded read-only inputs, and one
  * of these outputs. An output is an untrusted proposal: it goes through the accept and approve flows, and nothing here runs, grants or authorizes anything.
  *
  * Pure and browser-safe. The browser adapter validates every response against these before it calls a response `ok`; the server can run the same checks on anything a

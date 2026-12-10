@@ -77,5 +77,19 @@ describe('H9: the hosted demo bundle', () => {
     // The hosted root's local review of the guide's answer (features/onboarding/demo-api.ts) is not in it.
     expect(all).not.toContain('selarikru.hosted-cloud-calls');
     expect(all).not.toContain('Demo brief: the task as written');
+    // V1 final review (M1): the real build, which once shipped firebase/ai and App Check, holds none of that code. It keeps Firebase Auth only.
+    expect(all).not.toContain('firebasevertexai.googleapis.com');
+    expect(all).not.toContain('content-firebaseappcheck.googleapis.com');
+    // Firebase Auth itself carries "recaptcha" error codes, so the check is for the App Check providers and the reCAPTCHA script, not the word.
+    expect(all).not.toContain('ReCaptchaV3Provider');
+    expect(all).not.toContain('ReCaptchaEnterpriseProvider');
+    expect(all).not.toContain('VITE_RECAPTCHA_SITE_KEY');
+    expect(all).not.toContain('app-check-token');
+    expect(all).not.toContain('initializeAppCheck');
+    // (Package names are no use here: firebase/app lists every package name in its version registry.) These are the AI SDK's own entry points.
+    expect(all).not.toContain('getGenerativeModel');
+    expect(all).not.toContain('GoogleAIBackend');
+    expect(all).not.toContain('VertexAIBackend');
+    expect(all).not.toContain('getLimitedUseToken');
   }, 240_000);
 });

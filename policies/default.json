@@ -27,7 +27,6 @@
   "limits": {
     "maxConcurrentTotal": 2,
     "maxIntegrationWorkers": 1,
-    "maxBrowserGenerations": 1,
     "repairAttempts": 2,
     "attemptTimeoutSeconds": 1800
   },

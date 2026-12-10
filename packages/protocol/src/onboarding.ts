@@ -42,7 +42,7 @@ export const ActivateOnboardingRequestSchema = z.strictObject({ ...ownerWrite, b
 export const CancelOnboardingRequestSchema = z.strictObject({ expectedRevision: Revision });
 export const AssistReviewRequestSchema = z.strictObject({
   envelope: z.strictObject({ operation: z.string().max(40), status: z.string().max(40), data: z.unknown() }),
-  /** Set when the draft came from restricted text. Such a draft stays on the device, so the server refuses to look at it. */
+  /** Set when the draft came from restricted text. The server refuses to look at such a draft. */
   restricted: z.boolean().optional(),
   /** When set, the setup must exist. */
   projectId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/).optional(),

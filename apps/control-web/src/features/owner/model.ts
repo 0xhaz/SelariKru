@@ -10,7 +10,7 @@ export const REPLANNABLE_STATUSES: readonly TaskView['status'][] = ['planned', '
 
 /** Why a criteria proposal cannot be accepted now. Null: it can. */
 export function acceptBlocker(f: { readonly status: TaskView['status']; readonly locked: boolean; readonly canRevise: boolean; readonly live: boolean }): string | null {
-  if (f.locked) return 'This proposal came from restricted data. It stays on this device, and a browser proposal does not revise a restricted task.';
+  if (f.locked) return 'This proposal came from restricted data. An AI agent does not revise a restricted task.';
   if (!f.canRevise) return 'This source cannot take a plan revision.';
   if (!REPLANNABLE_STATUSES.includes(f.status)) return `A ${f.status.replace(/_/g, ' ')} task cannot take a new revision. Accept criteria when it is planned, ready, blocked or awaiting approval.`;
   if (!f.live) return 'Accepting is off until the connection is live.';

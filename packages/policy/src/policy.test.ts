@@ -186,4 +186,14 @@ describe('terminal control', () => {
     expect(evaluate({ kind: 'terminal_control' }, granted).decision).toBe('allow');
     expect(parsePolicy(granted).operations?.['terminal_control']).toBe('allow');
   });
+
+  it('v1 policy files still load: the legacy preferredMode and limits.maxBrowserGenerations keys are dropped; other unknown keys are still refused', () => {
+    const old = { ...base, preferredMode: 'PREFER_ON_DEVICE', limits: { ...base.limits, maxBrowserGenerations: 1 } };
+    const parsed = parsePolicy(old);
+    expect(parsed).not.toHaveProperty('preferredMode');
+    expect(parsed.limits).not.toHaveProperty('maxBrowserGenerations');
+    expect(parsed.limits?.repairAttempts).toBe(base.limits?.repairAttempts);
+    expect(() => parsePolicy({ ...base, bogus: 1 })).toThrow();
+    expect(() => parsePolicy({ ...base, limits: { ...base.limits, bogus: 1 } })).toThrow();
+  });
 });

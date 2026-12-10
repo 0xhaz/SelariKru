@@ -171,7 +171,7 @@ async function stackOn(fresh: FreshSchema, o: StackOptions): Promise<Stack> {
     mode: 'local', host: '127.0.0.1', port: 0, tenantId: BENCH_TENANT, ownerUid, firebaseProjectId: 'selarikru', allowedOrigins: [],
     caps: { maxConcurrentTotal: 2, attemptTimeoutSeconds: o.attemptTimeoutSeconds, maxInfraRetries: 3, infraRetryBackoffSeconds: 10, infraRetryBackoffMaxSeconds: 40 },
     pairingCodeTtlSeconds: 600, reclassificationGrantTtlSeconds: 86_400, expireLeasesIntervalMs: 1000, sse: { pollIntervalMs: 500, keepAliveMs: 15_000 },
-    // Benchmarks measure coding workers, so they run with Claude Code on: outside the hackathon's AI path (Firebase AI Logic).
+    // Benchmarks measure coding workers, so they run with Claude Code on, although coding workers are off by default.
     codingWorkers: BENCH_CODING_WORKERS,
   });
   const verifier = { async verifyToken(token: string) { if (token === ownerToken) return { uid: ownerUid }; throw new Error('bad token'); } };

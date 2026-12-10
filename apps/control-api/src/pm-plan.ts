@@ -15,7 +15,7 @@ import { taskLabelLock } from './labels.ts';
  */
 export const PM_PLAN_REFUSAL: Readonly<Record<string, string>> = {
   revises_unknown: 'The plan revises a task this run does not have.',
-  revises_locked: 'The plan revises a task that holds restricted data; that task is planned on this device only.',
+  revises_locked: 'The plan revises a task that holds restricted data; an AI agent does not revise that task.',
   revises_duplicate: 'Two tasks of the plan revise the same task.',
   revises_role_changed: 'A revision keeps its task\'s role; a new role needs a new task.',
   path_outside_role: 'A task names a path outside its role\'s paths.',

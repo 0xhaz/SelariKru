@@ -79,7 +79,7 @@ const ModelSelectionSchema = z.object({ provider: z.string().min(1), model: z.st
 /** Which provider models this project permits. Absent, no model can be assigned or launched. `default` is also the rate reference for budget holds. */
 const ModelsPolicySchema = z.object({ allowed: z.array(ModelSelectionSchema), default: ModelSelectionSchema.optional() }).strict();
 
-export const PolicySchema = z
+const StrictPolicySchema = z
   .object({
     policyVersion: z.string().min(1),
     operations: z.record(z.string(), TreatmentSchema).optional(),
@@ -87,7 +87,6 @@ export const PolicySchema = z
       .object({
         maxConcurrentTotal: z.number().int().positive().optional(),
         maxIntegrationWorkers: z.number().int().positive().optional(),
-        maxBrowserGenerations: z.number().int().positive().optional(),
         repairAttempts: z.number().int().nonnegative().optional(),
         attemptTimeoutSeconds: z.number().int().positive().optional(),
       })
@@ -96,7 +95,6 @@ export const PolicySchema = z
     destinations: z.array(DestinationGrantSchema).optional(),
     selectedSources: z.array(z.string()).optional(),
     models: ModelsPolicySchema.optional(),
-    preferredMode: z.enum(['ONLY_ON_DEVICE', 'PREFER_ON_DEVICE', 'ONLY_IN_CLOUD', 'PREFER_IN_CLOUD']).optional(),
   })
   .strict()
   .superRefine((p, ctx) => {
@@ -117,7 +115,21 @@ export const PolicySchema = z
       }
     }
   });
-export type Policy = z.infer<typeof PolicySchema>;
+
+/** v1 policy files carried `preferredMode` and `limits.maxBrowserGenerations`. Nothing reads them; they are dropped before the strict parse so old files still load. */
+function dropLegacyKeys(input: unknown): unknown {
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) return input;
+  const { preferredMode: _mode, ...rest } = input as Record<string, unknown>;
+  const limits = rest.limits;
+  if (typeof limits === 'object' && limits !== null && !Array.isArray(limits)) {
+    const { maxBrowserGenerations: _gen, ...keep } = limits as Record<string, unknown>;
+    return { ...rest, limits: keep };
+  }
+  return rest;
+}
+
+export const PolicySchema = z.preprocess(dropLegacyKeys, StrictPolicySchema);
+export type Policy = z.infer<typeof StrictPolicySchema>;
 
 export function parsePolicy(json: unknown): Policy {
   return PolicySchema.parse(json);

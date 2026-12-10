@@ -140,7 +140,7 @@ Browser tests (Playwright) are in `apps/control-web/tests/`.
 | `infra/` | The `npx` launcher (`npx.mjs`), `pnpm start` (`start.mjs`) and the dev stack scripts |
 | `tools/benchmarks` | The benchmark harness |
 
-`packages/harness-claude` is an optional adapter for running Claude Code as a coding worker. **It is off by default and isn't used in this submission:** with `SELARIKRU_CODING_WORKERS` unset, the runner registers no model worker, and ready tasks wait.
+`packages/harness-claude` is an optional adapter for running Claude Code as a coding worker. **It is off by default:** with `SELARIKRU_CODING_WORKERS` unset, the runner registers no model worker, and ready tasks wait.
 
 ---
 
