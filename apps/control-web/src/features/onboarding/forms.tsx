@@ -465,7 +465,7 @@ export function ExecutionStep(p: StepProps) {
   const [execution, setExecution] = useState<ExecutionChoice>(view?.execution?.execution ?? 'local');
   if (!view) return null;
   const save = async (): Promise<void> => {
-    if (await run(() => api.saveExecution(view.projectId, { idempotencyKey: keys.keyFor('execution'), expectedRevision: view.revision, execution }), (v) => (v.costPlan && !v.costPlan.confirmed ? 'feasibility' : 'connections'))) keys.settle('execution');
+    if (await run(() => api.saveExecution(view.projectId, { idempotencyKey: keys.keyFor('execution'), expectedRevision: view.revision, execution, recordedInference: view.execution?.inference ?? null }), (v) => (v.costPlan && !v.costPlan.confirmed ? 'feasibility' : 'connections'))) keys.settle('execution');
   };
   return (
     <StepFrame title="Where should work happen?" heading={heading}

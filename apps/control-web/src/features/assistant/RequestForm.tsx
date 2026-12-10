@@ -10,7 +10,7 @@ export interface Target { projectId: string; runId: string }
  * has demo output) cannot be drafted.
  */
 export function RequestForm({ target, onTarget, onGenerate }: { target: Target; onTarget: (t: Target) => void; onGenerate: () => void }) {
-  const { operation, briefId, generating, result, set } = useAssistantStore();
+  const { operation, briefId, result, set } = useAssistantStore();
   const brief = briefById(briefId);
   const demo = !brief.restricted;
   return (
@@ -22,7 +22,7 @@ export function RequestForm({ target, onTarget, onGenerate }: { target: Target; 
           onGenerate();
         }}
       >
-        <fieldset disabled={generating} className="space-y-4 border-0 p-0">
+        <fieldset className="space-y-4 border-0 p-0">
         <div>
           <label htmlFor="brief" className="mb-1 block text-sm text-muted">Brief</label>
           <select id="brief" className={field} value={briefId} onChange={(e) => set({ briefId: e.target.value })}>
@@ -65,8 +65,8 @@ export function RequestForm({ target, onTarget, onGenerate }: { target: Target; 
         </fieldset>
 
         <div>
-          <button type="submit" className={btnPrimary} disabled={generating || !demo}>Generate draft</button>
-          <p data-testid="generation-status" role="status" className="mt-2 text-sm text-muted">{generating ? 'Generation: running' : result ? 'Generation: finished' : 'Generation: not started'}</p>
+          <button type="submit" className={btnPrimary} disabled={!demo}>Generate draft</button>
+          <p data-testid="generation-status" role="status" className="mt-2 text-sm text-muted">{result ? 'Generation: finished' : 'Generation: not started'}</p>
         </div>
       </form>
     </Card>

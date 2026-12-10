@@ -8,6 +8,8 @@ export interface ResultMeta {
   readonly operation: ProposalOperation;
   readonly status: ProposalStatus;
   readonly demo: boolean;
+  /** From a restricted brief. Nothing posts a restricted draft (HandoffPanel). */
+  readonly restricted: boolean;
   readonly briefId: string;
   /** The run and scope this result was produced for. Handoff uses these, never the current form values. */
   readonly runId: string;
@@ -18,10 +20,8 @@ export interface ResultMeta {
 interface AssistantState {
   operation: ProposalOperation;
   briefId: string;
-  generating: boolean;
   result: ResultMeta | null;
   set: (patch: Partial<Pick<AssistantState, 'operation' | 'briefId'>>) => void;
-  setGenerating: (g: boolean) => void;
   setResult: (r: ResultMeta | null) => void;
   reset: () => void;
 }
@@ -29,14 +29,12 @@ interface AssistantState {
 const INITIAL = {
   operation: 'suggestCriteria' as ProposalOperation,
   briefId: 'brief-01',
-  generating: false,
   result: null as ResultMeta | null,
 };
 
 export const useAssistantStore = create<AssistantState>()((set) => ({
   ...INITIAL,
   set: (patch) => set(patch),
-  setGenerating: (generating) => set({ generating }),
   setResult: (result) => set({ result }),
   reset: () => set({ ...INITIAL }),
 }));

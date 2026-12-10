@@ -47,7 +47,12 @@ export function OutputView({ result, semantic }: { result: ResultMeta | null; se
   } else {
     body = (
       <div className="space-y-3">
-        {result.demo ? <div className="flex flex-wrap gap-2"><Chip tone="warning">Demo data</Chip></div> : null}
+        {result.demo || result.restricted ? (
+          <div className="flex flex-wrap gap-2">
+            {result.demo ? <Chip tone="warning">Demo data</Chip> : null}
+            {result.restricted ? <Chip tone="warning">Restricted draft</Chip> : null}
+          </div>
+        ) : null}
         {result.demo ? <p className="text-sm text-muted">Not evidence. No model ran, and nothing here is reported as a live result.</p> : (
           <p className="text-sm text-fg" data-testid="output-attribution"><span className="font-medium">{proposalAttribution()}.</span> <span className="text-muted">{semantic ? `${semantic.issues.length} finding${semantic.issues.length === 1 ? '' : 's'} from the proposal checks. ` : ''}{PERSON_ACCEPTS}</span></p>
         )}

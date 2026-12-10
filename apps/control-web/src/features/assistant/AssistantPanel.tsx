@@ -21,7 +21,7 @@ export interface AssistantPanelProps {
  * handoff screen explains that demo data is never accepted. Drafting with a provider, and handing a checked task plan to the workflow, return in V2.
  */
 export function AssistantPanel({ api, defaults }: AssistantPanelProps) {
-  const { operation, briefId, result, setResult, setGenerating } = useAssistantStore();
+  const { operation, briefId, result, setResult } = useAssistantStore();
   const reqRef = useRef(0);
   const [target, setTarget] = useState<Target>({ projectId: defaults?.projectId ?? '', runId: defaults?.runId ?? '' });
   const [announce, setAnnounce] = useState('');
@@ -54,9 +54,8 @@ export function AssistantPanel({ api, defaults }: AssistantPanelProps) {
 
   const discard = useCallback(() => {
     reqRef.current++;
-    setGenerating(false);
     setResult(null);
-  }, [setResult, setGenerating]);
+  }, [setResult]);
 
   // Changing the brief, the operation or the target drops the previous result.
   const first = useRef(true);
@@ -71,7 +70,7 @@ export function AssistantPanel({ api, defaults }: AssistantPanelProps) {
     if (!demo) return;
     const ids = brief.allowedRequirementIds;
     const p = demoProposal(operation, ids);
-    setResult({ requestId: p.requestId, operation, status: p.status, demo: true, briefId: brief.id, runId: target.runId, baseline: [...ids], proposal: p });
+    setResult({ requestId: p.requestId, operation, status: p.status, demo: true, restricted: brief.restricted, briefId: brief.id, runId: target.runId, baseline: [...ids], proposal: p });
     setAnnounce('Draft ready');
   }
 

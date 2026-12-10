@@ -84,12 +84,16 @@ describe('H9: Firebase Hosting config (hosting only, never deployed from here)',
     expect((json.hosting as unknown as { predeploy: string[] }).predeploy).toEqual(['pnpm --filter @selarikru/control-web build:hosted', 'node tools/deploy/check-hosted.mjs']);
   });
 
-  it('sends the security headers on every response, with a CSP no looser than the page\'s meta CSP apart from extra script origins', () => {
+  it('sends the security headers on every response, with a CSP that is the page\'s meta CSP plus, for now, only the two old script origins', () => {
     const all = headersFor('**');
-    // V1: the page's meta CSP allows scripts from this origin only. firebase.json still lists the old script origins until T1.6 trims them; a browser enforces
-    // both policies, so the page's stricter one holds. T1.6 puts back toBe(CONTENT_SECURITY_POLICY).
-    expect(CONTENT_SECURITY_POLICY.startsWith("script-src 'self';")).toBe(true);
-    expect(all['Content-Security-Policy']).toMatch(/^script-src 'self'[^;]*; object-src 'none'; base-uri 'self'$/);
+    // V1: the page's meta CSP allows scripts from this origin only. firebase.json still lists the two script origins App Check used; a browser enforces both
+    // policies, so the page's stricter one holds. Exactly those two are tolerated: any other origin, or 'unsafe-inline', fails here.
+    // T1.6 removes them from firebase.json and tightens this back to toBe(CONTENT_SECURITY_POLICY).
+    const OLD_SCRIPT_ORIGINS = ' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/';
+    const tolerated = [CONTENT_SECURITY_POLICY, CONTENT_SECURITY_POLICY.replace("script-src 'self'", `script-src 'self'${OLD_SCRIPT_ORIGINS}`)];
+    expect(tolerated).toContain(all['Content-Security-Policy']);
+    // The pin is exact: one more origin, or 'unsafe-inline', is not tolerated.
+    for (const extra of [" https://evil.example", " 'unsafe-inline'"]) expect(tolerated).not.toContain(all['Content-Security-Policy']!.replace("script-src 'self'", `script-src 'self'${extra}`));
     expect(all['X-Content-Type-Options']).toBe('nosniff');
     expect(all['Referrer-Policy']).toBe('strict-origin-when-cross-origin');
     // Allows nothing extra: every powerful feature is off.

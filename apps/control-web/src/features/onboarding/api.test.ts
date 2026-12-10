@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createOnboardingApi } from './api.ts';
+import { INFERENCE_CHOICES } from '@selarikru/domain';
+import { LEGACY_INFERENCE_FIELD, createOnboardingApi } from './api.ts';
 
 const fail = (code: string): Error => Object.assign(new Error(code), { code });
 const respond = (status: number, body: unknown) => vi.fn(async () => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
@@ -52,5 +53,25 @@ describe('onboarding api errors', () => {
     vi.stubGlobal('fetch', respond(409, { error: { code: 'stale_revision', message: 'revision moved' } }));
     const r = await createOnboardingApi({ baseUrl: 'http://api.test', getToken: async () => 't' }).get('p');
     expect(r).toMatchObject({ ok: false, status: 409, code: 'stale_revision', message: 'revision moved' });
+  });
+});
+
+describe('saving Execution while the server still requires the old inference field (until T1.4)', () => {
+  const sentBody = async (recordedInference?: (typeof INFERENCE_CHOICES)[number] | null): Promise<Record<string, unknown>> => {
+    const fetch = respond(500, { error: { code: 'internal_error', message: 'stop here' } });
+    vi.stubGlobal('fetch', fetch);
+    await createOnboardingApi({ baseUrl: 'http://api.test', getToken: async () => 't' }).saveExecution('p', { idempotencyKey: 'k', expectedRevision: 4, execution: 'local', ...(recordedInference === undefined ? {} : { recordedInference }) });
+    const init = (fetch.mock.calls[0] as unknown as [string, RequestInit])[1];
+    return JSON.parse(init.body as string) as Record<string, unknown>;
+  };
+
+  it('a setup that recorded a value gets that value back, unchanged, so a re-save is not a change on the server', async () => {
+    const recorded = INFERENCE_CHOICES.find((c) => c !== LEGACY_INFERENCE_FIELD)!;
+    expect(await sentBody(recorded)).toEqual({ idempotencyKey: 'k', expectedRevision: 4, execution: 'local', inference: recorded });
+  });
+
+  it('a setup with none recorded gets the fixed value, and the helper field never reaches the server', async () => {
+    expect(await sentBody(null)).toEqual({ idempotencyKey: 'k', expectedRevision: 4, execution: 'local', inference: LEGACY_INFERENCE_FIELD });
+    expect(await sentBody()).toEqual({ idempotencyKey: 'k', expectedRevision: 4, execution: 'local', inference: LEGACY_INFERENCE_FIELD });
   });
 });

@@ -69,3 +69,20 @@ test('changing the project clears a demo draft', async ({ page }) => {
   await page.locator('#project-id').fill('proj-2');
   await expect(page.getByRole('region', { name: 'Draft output' })).toContainText('No draft yet');
 });
+
+test('a restricted task plan (seeded: V1 has no producer for one) is never posted: the handoff says so and offers no review', async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    const data = { tasks: [{ title: 'Restricted task', description: 'From restricted text.', requirementIds: ['FB-01'], role: 'backend' }] };
+    (window as any).__store.getState().setResult({
+      requestId: 'seeded', operation: 'draftTaskPlan', status: 'ok', demo: false, restricted: true, briefId: 'restricted-brief', runId: 'run-1', baseline: ['FB-01'],
+      proposal: { trust: 'untrusted_proposal', status: 'ok', operation: 'draftTaskPlan', data, requestId: 'seeded', allowedRequirementIds: ['FB-01'] },
+    });
+  });
+  const handoff = page.getByRole('region', { name: 'Handoff to workflow' });
+  await expect(handoff).toHaveText(/This draft is restricted\. Nothing posts it\. Handing restricted work to the workflow needs a provider you have allowed for restricted work\./);
+  await expect(page.getByRole('region', { name: 'Draft output' }).getByText('Restricted draft', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Review with server' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Accept plan' })).toHaveCount(0);
+  expect((await calls(page)).api).toHaveLength(0);
+});

@@ -35,6 +35,7 @@ export function HandoffPanel({
 
   if (!api) return <Shell><p className="text-muted">Handoff is unavailable: the control API URL is not configured for this build.</p></Shell>;
   if (result.demo) return <Shell><p>Demo data cannot be accepted. It is not evidence and nothing here goes to the workflow.</p><p className="text-sm text-muted">With an AI provider connected, a drafted task plan is reviewed by the server here, and becomes a plan revision only once you accept it.</p></Shell>;
+  if (result.restricted) return <Shell><p>This draft is restricted. Nothing posts it. Handing restricted work to the workflow needs a provider you have allowed for restricted work.</p></Shell>;
   if (result.status !== 'ok') return <Shell><p className="text-muted">There is nothing to hand off for this response.</p></Shell>;
   if (result.operation !== 'draftTaskPlan') return <Shell><p className="text-muted">Only task plans are handed to the workflow. Criteria and briefs are for your review here; draft a task plan to continue.</p></Shell>;
   if (!semantic || semantic.status === 'rejected') return <Shell><p className="text-danger">The proposal checks rejected this draft, so it cannot be accepted.</p></Shell>;
