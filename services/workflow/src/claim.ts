@@ -527,8 +527,7 @@ async function claimCandidate(ctx: SchedulerContext, tx: Tx, runner: Runner, c: 
     if (!assigned.runnerOnly) await recordBlock(tx, key, c, statusRow, assigned.reason, null, now);
     return { reason: `model_blocked:${assigned.reason}` };
   }
-  // An assignment with route `none` makes no model call, so it holds no model budget.
-  const hold: WorstCaseHold = assigned.assignment.route === 'none' ? { amountMicros: 0, basis: 'no_model', rateSource: null } : worstCaseHold(toMicros(spec.limits.maxCostUsd), assigned.assignment, ctx.catalog ?? NO_HARNESS_CATALOG, ctx.policy);
+  const hold: WorstCaseHold = worstCaseHold(toMicros(spec.limits.maxCostUsd), assigned.assignment, ctx.catalog ?? NO_HARNESS_CATALOG, ctx.policy);
   const amountMicros = hold.amountMicros;
 
   // Placement decides the one location this task may run in; a runner elsewhere never receives it.
@@ -628,8 +627,7 @@ async function claimCandidate(ctx: SchedulerContext, tx: Tx, runner: Runner, c: 
     }
   }
 
-  // A route `none` assignment spends no model budget, so there is nothing to fit (a zero cap otherwise reads as an unknown cost).
-  const fits = hold.basis === 'no_model' ? ({ ok: true } as const) : checkFits(position, amountMicros);
+  const fits = checkFits(position, amountMicros);
   if (!fits.ok) {
     // Holds are never handed back, so this will not clear by itself: the owner has to see it. Recorded once per reason, not per poll.
     await recordBlock(tx, key, c, statusRow, fits.reason, null, now);

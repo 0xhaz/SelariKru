@@ -234,6 +234,31 @@ describe('claim preconditions', () => {
     expect(seen.map((l) => l!.taskId).sort()).toEqual(['a', 'c']);
   });
 
+  it('v1 apply attempts (the removed apply path) spend no repair: a Claude Code worker taking the task over still gets its first attempt and both repairs', async () => {
+    await seedTask(t.db, specFor('t1', { maxAttempts: 3 }));
+    // Two ended v1 apply attempts on this revision, as v1 recorded them: no model, source `proposal`, route `none`, one failed and one that applied but did not verify.
+    for (const [n, outcome, exitReason] of [[1, 'failed', 'tests_failed: x'], [2, 'succeeded', 'completed']] as const) {
+      await t.db.insert(schema.attempts).values({
+        tenantId: TENANT, projectId: PROJECT, attemptId: `att_v1_${n}`, taskId: 't1', revision: 1, attemptNumber: n, runner: 'r0', leaseFence: n,
+        modelRoute: 'none', modelProvider: 'selarikru', modelId: 'apply-proposal', assignmentSource: 'proposal', outcome, exitReason,
+        startedAt: clock.now(), endedAt: clock.now(),
+      });
+    }
+    const started: string[] = [];
+    for (const r of ['r1', 'r2', 'r3']) {
+      const lease = (await s.claimNext(runner(r), CAPS))!;
+      expect(lease, r).not.toBeNull();
+      expect(lease.assignment).toMatchObject({ provider: 'anthropic' });
+      started.push(lease.attemptId);
+      await s.publishResult(lease, { outcome: 'failed', reason: 'x' });
+    }
+    expect(started).toHaveLength(3);
+    // The repairs, not the v1 rows, ran out.
+    expect(await s.claimNext(runner('r4'), CAPS)).toBeNull();
+    expect((await statusOf(t.db, 't1')).status).toBe('blocked');
+    expect(await countRows(t.db, 'attempts')).toBe(5);
+  });
+
   it('the repair gate refuses when policy denies, blocking with its reason', async () => {
     const strict = createScheduler({ codingWorkers: 'claude_code', catalog: TEST_CATALOG, db: t.db, now: clock.now, policy: { policyVersion: 'p', models: TEST_MODELS, limits: { repairAttempts: 1 } } });
     await seedTask(t.db, specFor('t1', { maxAttempts: 3 }));

@@ -393,6 +393,14 @@ describe('model assignment', () => {
     expect(model.providers).toEqual([{ value: 'unknown', label: 'Not recorded' }]);
   });
 
+  it('a v1 apply attempt shows a neutral label, never its raw apply-proposal id (T1.4b)', () => {
+    const v1 = { provider: 'selarikru', model: 'apply-proposal', source: 'proposal' as const };
+    const idle = worker('w', { availability: 'idle', taskId: null, attemptId: null, assignment: v1, modelRoute: 'none' });
+    const detail = row(buildTeam(snapshotOf({ workers: [idle] }), NOW, NOW), 'w').modelDetail;
+    expect(detail).toBe('Applied an accepted change (no model) (previous attempt)');
+    expect(detail).not.toMatch(/apply-proposal/);
+  });
+
   it('an idle worker\'s model is labelled as the previous attempt\'s', () => {
     const recorded = { provider: 'anthropic', model: 'claude-opus-5-5', source: 'role' as const };
     const idle = worker('w', { availability: 'idle', taskId: null, attemptId: null, assignment: recorded });
