@@ -10,8 +10,8 @@ import { hostedEnvGuard } from './src/build/hosted.ts';
 
 /**
  * H9: `vite build --mode hosted` (pnpm build:hosted) is the hosted demo tour: demo data with Run locally and no model calls, into dist-hosted/. The flag is a
- * build-time constant, so the hosted root is not in the real build and the live root is not in the hosted one. Every production build fails without the Firebase
- * config it needs for Auth (build/hosted.ts).
+ * build-time constant, so the hosted root is not in the real build and the live root is not in the hosted one. The real build fails without the Firebase config
+ * it needs for Auth; the hosted demo has no sign-in and needs none (build/hosted.ts).
  */
 export default defineConfig(({ mode }) => {
   const hosted = mode === 'hosted';

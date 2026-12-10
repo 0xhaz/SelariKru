@@ -28,10 +28,11 @@ export function firebaseConfigFromEnv(env: Env): FirebaseWebConfig | null {
 }
 
 /**
- * What a production build is missing: every build, the real one and the hosted demo, needs the Firebase config (for Auth).
+ * What a production build is missing. The real build needs the Firebase config (for Auth). The hosted demo needs none: it runs on demo data with no
+ * sign-in and makes no Firebase or model calls, so it bundles no Firebase code at all.
  */
-export function missingBuildEnv(env: Env): string[] {
-  return FIREBASE_ENV_NAMES.filter((n) => !value(env, n));
+export function missingBuildEnv(env: Env, opts: { readonly hosted: boolean }): string[] {
+  return opts.hosted ? [] : FIREBASE_ENV_NAMES.filter((n) => !value(env, n));
 }
 
 /** Fails a production build that lacks its env, loudly and before anything is bundled. */
@@ -40,9 +41,9 @@ export function hostedEnvGuard(env: Env, opts: { readonly hosted: boolean }): Pl
     name: 'selarikru-build-env',
     apply: 'build',
     buildStart() {
-      const missing = missingBuildEnv(env);
+      const missing = missingBuildEnv(env, opts);
       if (missing.length > 0) {
-        throw new Error(`selarikru-build-env: the ${opts.hosted ? 'hosted demo' : 'production'} build needs ${missing.join(', ')}. Set them in the environment or a git-ignored .env file (names in .env.example).`);
+        throw new Error(`selarikru-build-env: the production build needs ${missing.join(', ')}. Set them in the environment or a git-ignored .env file (names in .env.example).`);
       }
     },
   };

@@ -611,7 +611,7 @@ describe('fix round 1', () => {
     expect(r.body.error.message).toBe('This project has started, so its setup can no longer change.');
   });
 
-  it('V2: the assistant answer is no longer held to a recorded route', async () => {
+  it('V2: the assistant answer is no longer held to a recorded route; a v1 request that still sends `observed` parses, and the value is ignored', async () => {
     const h = harness();
     const v = await toExecution(h);
     const saved = (await write(h, v.projectId, 'execution', { execution: 'local', inference: 'ONLY_ON_DEVICE' }, v.revision)).body;
@@ -825,7 +825,7 @@ describe('controller', () => {
 
     const restricted = await post(h.app, '/v1/onboarding/assist-review', { restricted: true, envelope: { operation: 'draftBrief', status: 'ok', data: { summary: 'x', acceptanceCriteria: [{ requirementId: 'AC-1', text: 'y' }] } } });
     expect(restricted.status).toBe(422);
-    expect(restricted.body.error.code).toBe('restricted_stays_on_device');
+    expect(restricted.body.error.code).toBe('restricted_stays_local');
   });
 
   it('activated projects feed the plan assistant from their own blueprint', async () => {

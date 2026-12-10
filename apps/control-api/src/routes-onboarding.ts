@@ -161,6 +161,7 @@ export function registerOnboardingRoutes(app: FastifyInstance, ctx: AppContext):
     const tracks = content?.tracks ?? (focus.success ? focus.data.tracks : null);
     const inputs = costInputs(row);
     const execution = asExecutionChoice(row);
+    const inference = inferenceOf(row);
     const plan = inputs ? costPlanFor({ ...inputs, execution }) : null;
     const pass = row.currentReadinessPass !== null ? (await exec.select().from(schema.onboardingReadinessPasses).where(and(eq(schema.onboardingReadinessPasses.tenantId, tenantId), eq(schema.onboardingReadinessPasses.projectId, projectId), eq(schema.onboardingReadinessPasses.pass, row.currentReadinessPass))))[0] : undefined;
     const served = await servedRepository(exec, tenantId, projectId);
@@ -172,7 +173,7 @@ export function registerOnboardingRoutes(app: FastifyInstance, ctx: AppContext):
       blueprint: blueprintRow && content ? { version: blueprintRow.version, accepted: row.acceptedBlueprintVersion === blueprintRow.version, origin: blueprintRow.origin as 'controller' | 'owner', contentSha256: blueprintRow.contentSha256, createdAt: blueprintRow.createdAt.toISOString(), content } : null,
       template: tracks ? (() => { const v = templateSupport(tracks); return { executable: v.executable, unsupported: [...v.unsupported] }; })() : null,
       costPlan: plan ? { agentBudgetUsd: plan.agentBudgetUsd, assumptions: plan.assumptions, ledgers: { build_effort: { lines: [...plan.ledgers.build_effort.lines], totals: plan.ledgers.build_effort.totals }, production: { lines: [...plan.ledgers.production.lines], totals: plan.ledgers.production.totals }, agent_usage: { lines: [...plan.ledgers.agent_usage.lines], totals: plan.ledgers.agent_usage.totals } }, confirmed: row.costConfirmedForVersion !== null && row.costConfirmedForVersion === row.currentBlueprintVersion } : null,
-      execution: execution ? { execution, ...(row.execution!['inference'] !== undefined ? { inference: row.execution!['inference'] as NonNullable<NonNullable<OnboardingView['execution']>['inference']> } : {}) } : null,
+      execution: execution ? { execution, ...(inference !== null ? { inference } : {}) } : null,
       connection: asConnection(row),
       readiness: pass ? { blueprintVersion: pass.blueprintVersion, outcome: pass.outcome as 'ready' | 'blocked', checkedAt: pass.checkedAt.toISOString(), baseSha: pass.baseSha, snapshot: SetupSnapshotSchema.safeParse(pass.snapshot).data ?? null, checks: pass.checks as NonNullable<OnboardingView['readiness']>['checks'] } : null,
       firstRunId: row.firstRunId,
@@ -463,7 +464,7 @@ export function registerOnboardingRoutes(app: FastifyInstance, ctx: AppContext):
   app.post('/v1/onboarding/assist-review', auth, async (req, reply) => {
     ownerOf(req);
     const body = parseBody(AssistReviewRequestSchema, req.body);
-    if (body.restricted === true) throw new AppError(422, 'restricted_stays_on_device', 'A draft made from restricted text stays on your device, so it cannot be applied here.');
+    if (body.restricted === true) throw new AppError(422, 'restricted_stays_local', 'A draft made from restricted text stays on your device, so it cannot be applied here.');
     if (body.projectId !== undefined) await requireOnboarding(db, tenantId, body.projectId);
     if (body.envelope.status !== 'ok' || body.envelope.operation !== 'draftBrief') throw new AppError(422, 'proposal_not_acceptable', 'This proposal cannot be used.', { reason: body.envelope.status === 'ok' ? 'wrong_operation' : `status_${body.envelope.status}` });
     const v = validateProposal(body.envelope.data, { operation: 'draftBrief', allowedRequirementIds: [...ASSIST_CRITERIA_IDS], forbiddenMandatoryScope: [] });

@@ -44,8 +44,7 @@ export const AGENT_CITES_CRITERIA: Readonly<Record<AgentKind, boolean>> = {
 
 /**
  * H13: the plan brief's bounds. v2 removed the brief and check agent kinds (pmBrief, pmVerify, pmVerifyNoWeb); these stay only for agent-prompts' brief input
- * types until T1.4d removes them there. The owner's points and open questions go in; Nano returns a goal, items and uncertainties, each short enough to check, and counts
- * what it left out. The cloud checks the approved brief and nothing else.
+ * types. A brief holds a goal, items and uncertainties, each short enough to check, and counts what was left out.
  */
 export const PLAN_BRIEF_LIMITS = { goalChars: 280, itemChars: 280, items: 20, uncertainties: 10, omitted: 40, explanationChars: 400, answerChars: 600, sources: 5, inputLines: 60 } as const;
 export const PLAN_BRIEF_ITEM_KINDS = ['requirement', 'decision', 'constraint', 'assumption', 'fact'] as const;

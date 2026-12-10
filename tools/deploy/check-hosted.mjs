@@ -36,10 +36,9 @@ const rel = (p) => relative(DIST, p);
 const textFiles = files.filter((p) => /\.(html|js|css|json|txt|svg|webmanifest)$/.test(p));
 const text = new Map(textFiles.map((p) => [p, readFileSync(p, 'utf8')]));
 
-// 1. Only the demo page ships: no benchmark bench page, no test harness, no source maps.
+// 1. Only the demo page ships: no test harness, no source maps.
 for (const p of files) {
   const r = rel(p);
-  if (/(^|\/)bench\.html$/.test(r)) fail(`the benchmark page is in the build (${r}). Unset VITE_BENCH_PAGE and rebuild.`);
   if (/harness/i.test(r)) fail(`a test harness file is in the build (${r}).`);
   if (r.endsWith('.map')) fail(`a source map is in the build (${r}); it would publish the source with local paths.`);
 }
@@ -52,40 +51,35 @@ if (!files.some((p) => /HostedRoot-[\w-]+\.js$/.test(p))) fail('no HostedRoot ch
 // 3. Nothing internal, local or third-party-branded.
 const INTERNAL = [
   [/jsm[- ]?hq/i, 'a JSM HQ name (its trademark terms forbid it)'],
-  [/workplan\.md|demo-script|plan\.md\b/i, 'a reference to an internal planning file'],
+  [/workplan(-v2)?\.md|workplan-v2|demo-script|plan\.md\b/i, 'a reference to an internal planning file'],
   [/\/(Users|Volumes|home)\/[\w.-]+\//, 'an absolute local file path'],
   [/hq-askwell/i, 'a local sandbox name'],
 ];
-// 4. Secrets that must never ship. The Firebase web API key and the reCAPTCHA site key are public by design and are checked separately.
+// 4. Secrets that must never ship.
 const SECRETS = [
   [/ghp_[0-9A-Za-z]{30,}|github_pat_[0-9A-Za-z_]{30,}/, 'a GitHub token'],
   [/sk-ant-[0-9A-Za-z_-]{20,}/, 'an Anthropic API key'],
   [/BEGIN [A-Z ]*PRIVATE KEY/, 'a private key'],
   [/"type"\s*:\s*"service_account"/, 'a service account key'],
-  // The SDK reads `self.FIREBASE_APPCHECK_DEBUG_TOKEN`; only an assignment (a token, or `true`, which mints one) is a leak.
-  [/APPCHECK_DEBUG_TOKEN\s*=(?!=)\s*(["'`][0-9a-f-]{36}["'`]|!0\b|true\b)/i, 'an App Check debug token'],
 ];
 for (const [p, body] of text) {
   for (const [re, what] of [...INTERNAL, ...SECRETS]) if (re.test(body)) fail(`${rel(p)} contains ${what}.`);
   if (/(127\.0\.0\.1|localhost):(8787|9099|5173)/.test(body)) warn(`${rel(p)} mentions a local dev address; check that it is copy, not a live endpoint.`);
 }
 
-// 5. The Firebase web API key: exactly one, and one that has never been committed. A key found anywhere in git history must be rotated.
+// 5. The hosted demo has no sign-in and makes no Firebase or model calls, so it carries no Firebase web API key. One in the build means the live root
+// (or a Firebase SDK) was bundled; one that appears in git history must also be rotated.
 const keys = new Set([...text.values()].flatMap((b) => b.match(/AIza[0-9A-Za-z_-]{35}/g) ?? []));
-if (keys.size === 0) fail('no Firebase web API key in the build: VITE_FIREBASE_API_KEY was not set.');
-if (keys.size > 1) fail(`${keys.size} different Firebase API keys in the build; expected one.`);
+if (keys.size > 0) fail(`${keys.size} Firebase web API key(s) in the build; the hosted demo uses none. Build it with build:hosted.`);
 for (const key of keys) {
   let hits = '';
   try {
     hits = execFileSync('git', ['-C', ROOT, 'log', '--all', '--oneline', '-S', key], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
   } catch {
-    warn('could not search git history for the API key; check by hand that it was rotated.');
+    warn('could not search git history for the API key; check by hand whether it must be rotated.');
   }
-  if (hits) fail(`the build's Firebase API key appears in ${hits.split('\n').length} commit(s) in git history. Rotate it in the Google Cloud console and update VITE_FIREBASE_API_KEY.`);
+  if (hits) fail(`a Firebase API key in the build appears in ${hits.split('\n').length} commit(s) in git history. Rotate it in the Google Cloud console.`);
 }
-
-// 6. App Check: the reCAPTCHA Enterprise site key is in the build.
-if (![...text.values()].some((b) => /6L[\w-]{38}/.test(b))) fail('no reCAPTCHA Enterprise site key in the build: VITE_RECAPTCHA_SITE_KEY was not set, so App Check would not run.');
 
 const kb = Math.round(files.reduce((n, p) => n + statSync(p).size, 0) / 1024);
 for (const w of warnings) console.warn(`check-hosted: warning: ${w}`);

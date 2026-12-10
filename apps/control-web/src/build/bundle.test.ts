@@ -7,8 +7,8 @@ import { build } from 'vite';
 import { CONTENT_SECURITY_POLICY } from './csp.ts';
 
 /**
- * H9: the hosted demo's bundle, built for real with placeholder env (never a real key or id). It must hold no demo SDK, no Firebase AI or App Check code, no web
- * API key, and no env value it does not use.
+ * H9: the hosted demo's bundle, built for real with placeholder env (never a real key or id). It must hold no demo SDK, no Firebase code, no web API key, and no
+ * env value it does not use. It needs no env at all: the hosted demo has no sign-in and makes no Firebase or model calls.
  */
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const PLACEHOLDER: Record<string, string> = {
@@ -37,7 +37,7 @@ const files = (dir: string): string[] => readdirSync(dir, { recursive: true, wit
 const text = (dir: string): string => files(dir).map((f) => readFileSync(f, 'utf8')).join('\n');
 
 describe('H9: the hosted demo bundle', () => {
-  it('has demo data, and none of: the demo SDK, Firebase AI or App Check, a web API key, the live root, an unused env value', async () => {
+  it('has demo data, and none of: the demo SDK, any Firebase code, a web API key, the live root, an unused env value', async () => {
     const all = text(await buildWith('hosted', PLACEHOLDER));
     // Demo data and the hosted root are in it.
     expect(all).toContain('healthy-parallel-work');
@@ -45,8 +45,9 @@ describe('H9: the hosted demo bundle', () => {
     // The demo SDK (removed in V1) is not: none of its canned answers.
     expect(all).not.toContain('Demo brief: the task as written');
     expect(all).not.toContain('demo-proposal.ts');
-    // V1: no model runs in the browser, so the Firebase AI Logic SDK (and the App Check it brought) is not bundled.
+    // No model runs in the browser, and the hosted demo has no sign-in: no Firebase SDK is bundled, for AI or for Auth.
     expect(all).not.toContain('firebasevertexai.googleapis.com');
+    expect(all).not.toContain('identitytoolkit.googleapis.com');
     // No web API key literal (a redaction pattern for one is not a key).
     expect(all).not.toMatch(/AIza[0-9A-Za-z_-]{35}/);
     // No live root, no Auth Emulator, and no env value the build does not read.
@@ -62,10 +63,12 @@ describe('H9: the hosted demo bundle', () => {
     expect(readFileSync(join(dir, 'index.html'), 'utf8')).toContain(`<meta http-equiv="Content-Security-Policy" content="${CONTENT_SECURITY_POLICY}" />`);
   }, 240_000);
 
-  it('fails without its env', async () => {
+  it('builds with no Firebase env; the real build fails without it', async () => {
     const empty = Object.fromEntries(Object.keys(PLACEHOLDER).map((k) => [k, '']));
-    await expect(buildWith('hosted', { ...empty })).rejects.toThrow(/VITE_FIREBASE_API_KEY/);
-    await expect(buildWith('hosted', { ...PLACEHOLDER, VITE_FIREBASE_APP_ID: '' })).rejects.toThrow(/VITE_FIREBASE_APP_ID/);
+    const all = text(await buildWith('hosted', { ...empty }));
+    expect(all).toContain('Run SelariKru on your computer');
+    await expect(buildWith('production', { ...empty })).rejects.toThrow(/VITE_FIREBASE_API_KEY/);
+    await expect(buildWith('production', { ...PLACEHOLDER, VITE_FIREBASE_APP_ID: '' })).rejects.toThrow(/VITE_FIREBASE_APP_ID/);
   }, 240_000);
 
   it('the real build has no demo data and no hosted root', async () => {
