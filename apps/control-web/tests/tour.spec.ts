@@ -25,7 +25,7 @@ test('the tour runs end to end on demo data, by keyboard, each step on the real 
   await page.goto('/?demo&fixture=human-wait#/team');
   await page.getByTestId('start-tour').focus();
   await page.keyboard.press('Enter');
-  // It moves to the demo project that uses every route, and opens on the office.
+  // It moves to the tour's demo project, and opens on the office.
   await expect(page).toHaveURL(/fixture=feature-delivery/);
   const tour = page.getByTestId('tour');
   const ring = page.getByTestId('tour-ring');
@@ -37,36 +37,25 @@ test('the tour runs end to end on demo data, by keyboard, each step on the real 
     await expect(tour.getByRole('heading', { level: 2 })).toBeFocused();
   };
   await expect(tour).toHaveAttribute('data-step', '1');
-  await expect(tour.getByRole('heading', { name: 'Drafted on this device' })).toBeFocused();
+  await expect(tour.getByRole('heading', { name: 'The team in the office' })).toBeFocused();
+  await expect(tour).toContainText('Tour · step 1 of 4');
   await expect(ring).toBeVisible();
-  await expect(page.getByTestId('office-summary')).toContainText('on this device');
   expect(await serious(page, '[data-testid="tour"]')).toEqual([]);
 
   await next(2);
   await expect(page).toHaveURL(/#\/pipeline\?task=feature-delivery\.api/);
   await expect(ring).toBeVisible();
-  const row = (id: string) => page.locator(`[data-testid="pipeline-row"][data-task-id="feature-delivery.${id}"]`);
-  await expect(row('api').getByTestId('runs-on')).toContainText('Cloud first');
 
   await next(3);
-  await expect(row('e2e').getByTestId('route-lock')).toHaveText('Restricted data stays on this device');
+  await expect(page).toHaveURL(/#\/actions/);
+  await expect(ring).toBeVisible();
 
   await next(4);
-  await expect(page).toHaveURL(/#\/actions/);
-  // V1: no AI provider is connected, so the offline step runs nothing and says so.
-  await expect(tour.getByTestId('no-provider')).toHaveText('No AI provider connected. Settings › Providers.');
-  await expect(tour.getByRole('button', { name: 'Go offline and run a Cloud only step' })).toHaveCount(0);
-
-  await next(5);
-  await expect(page).toHaveURL(/#\/pm/);
-  // P1: the step is on the PM panel, so it sends you to the Office to watch the PM robot walk; it does not claim the robot is on screen here.
-  await expect(tour).toContainText('then open the Office to watch the PM walk to the plan board');
-  // V1: the PM cannot be asked with no AI provider connected.
-  await expect(tour.getByTestId('no-provider')).toBeVisible();
-  await expect(tour.getByRole('button', { name: 'Ask the PM for a plan' })).toHaveCount(0);
-
-  await next(6);
-  await expect(page.getByTestId('ai-calls')).toBeVisible();
+  await expect(page).toHaveURL(/#\/evidence/);
+  await expect(ring).toBeVisible();
+  // V1 (T1.2b): no step runs or names an AI call, and no step needs an AI provider.
+  await expect(tour.getByTestId('no-provider')).toHaveCount(0);
+  await expect(tour).not.toContainText(/Gemini|Nano|cloud|offline/i);
   await tour.getByRole('button', { name: 'Finish' }).focus();
   await page.keyboard.press('Enter');
   await expect(tour).toHaveCount(0);

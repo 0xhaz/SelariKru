@@ -491,56 +491,6 @@ test('H7 fix round 2: the demo plays at 1x and pauses when reduced motion turns 
   await expect(page.getByTestId('demo-play')).toHaveText('Play');
 });
 
-test.describe('H7 fix round 3: a loop never strands a robot', () => {
-  test.use({ reducedMotion: 'no-preference' });
-  type Live = {
-    world: { epoch: string; cues: { agentId: string; cloudCall: boolean }[] };
-    layout: { ox: number; oy: number; desks: { agentId: string; seat: [number, number] }[] };
-    bots: Map<string, { x: number; y: number; path: unknown[]; queue: { current(): unknown } }>;
-    setWorld(w: unknown): void;
-  };
-  test('a robot on the roof for a cloud call is back at its desk at once when a new epoch starts, with no walk in from the door', async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await spied(page, 'healthy-parallel-work');
-    await expect.poll(() => page.evaluate(() => Boolean((window as unknown as { __selarikruOffice?: Live }).__selarikruOffice?.world))).toBe(true);
-    // The call stays in flight in every world the shell sends meanwhile (H9 fix round 1, M1): a projection refresh must not end the walk early.
-    const id = await page.evaluate(() => {
-      const s = (window as unknown as { __selarikruOffice: Live & { __keep?: string | null } }).__selarikruOffice;
-      const who = s.world.cues[0]!.agentId;
-      const set = s.setWorld.bind(s);
-      s.__keep = who;
-      s.setWorld = (w: unknown) => {
-        const world = w as Live['world'];
-        set(s.__keep ? { ...world, cues: world.cues.map((c) => (c.agentId === s.__keep ? { ...c, cloudCall: true } : c)) } : world);
-      };
-      s.setWorld(s.world);
-      return who;
-    });
-    // It heads up the stair and holds there while the call is in flight.
-    await expect.poll(() => page.evaluate((who) => (window as unknown as { __selarikruOffice: Live }).__selarikruOffice.bots.get(who)!.queue.current(), id), { timeout: 5000 }).toEqual({ to: 'roofCloud', hold: 'call' });
-    // Partway there: walking, away from its desk.
-    await expect.poll(() => page.evaluate((who) => {
-      const s = (window as unknown as { __selarikruOffice: Live }).__selarikruOffice;
-      const b = s.bots.get(who)!;
-      const seat = s.layout.desks.find((d) => d.agentId === who)!.seat;
-      return b.path.length > 0 && Math.hypot(b.x - (s.layout.ox + seat[0] * 16 + 8), b.y - (s.layout.oy + seat[1] * 16 + 8)) > 24;
-    }, id), { timeout: 10_000 }).toBe(true);
-    const after = await page.evaluate((who) => {
-      const s = (window as unknown as { __selarikruOffice: Live & { __keep?: string | null } }).__selarikruOffice;
-      s.__keep = null;
-      const w = s.world;
-      // The loop wraps mid-walk: a fresh session still reports the call in flight for a moment; the new epoch must still clear the roof visit.
-      s.setWorld({ ...w, epoch: `${w.epoch}-loop`, cues: w.cues.map((c) => (c.agentId === who ? { ...c, cloudCall: false } : c)) });
-      const b = s.bots.get(who)!;
-      const seat = s.layout.desks.find((d) => d.agentId === who)!.seat;
-      return { errand: b.queue.current(), walking: b.path.length, x: Math.round(b.x), y: Math.round(b.y), seatX: s.layout.ox + seat[0] * 16 + 8, seatY: s.layout.oy + seat[1] * 16 + 8 };
-    }, id);
-    expect(after.errand).toBeNull();
-    expect(after.walking).toBe(0);
-    expect([after.x, after.y]).toEqual([after.seatX, after.seatY]);
-  });
-});
-
 test.describe('H9: the office floor, a grid of desks, a shared table and a kopitiam', () => {
   type Tile = [number, number];
   type Live = {

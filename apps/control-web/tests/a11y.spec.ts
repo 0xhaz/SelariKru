@@ -1,6 +1,6 @@
 /**
- * H9: a WCAG 2.2 AA pass with axe on the main views, on demo data: the office, Settings, the PM panel (V1: no AI provider connected), the AI calls view and
- * the tour. Every serious and critical issue fails the run.
+ * H9: a WCAG 2.2 AA pass with axe on the main views, on demo data: the office, Settings, the PM panel (V1: no AI provider connected), Action items and the
+ * tour. Every serious and critical issue fails the run.
  */
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
@@ -35,9 +35,9 @@ test('PM panel', async ({ page }) => {
   expect(await check(page)).toEqual([]);
 });
 
-test('AI calls', async ({ page }) => {
-  await open(page, '#/calls');
-  await expect(page.getByTestId('ai-call-row').first()).toBeVisible();
+test('Action items', async ({ page }) => {
+  await open(page, '#/actions');
+  await expect(page.getByTestId('view-drawer')).toBeVisible();
   expect(await check(page)).toEqual([]);
 });
 

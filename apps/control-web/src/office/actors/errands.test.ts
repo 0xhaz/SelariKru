@@ -61,26 +61,14 @@ describe('a robot\'s errands run one at a time (H7 fix)', () => {
     expect(q.there).toBe(false);
   });
 
-  it('round 3: a held roof step is released when the world says the worker has no cloud call', () => {
-    const q = new ErrandQueue();
-    q.push([{ to: 'roofCloud', hold: 'call' }]);
-    q.arrived(0);
-    q.follow({ cloudCall: false });
-    expect(q.current()?.to).toBe('seat');
-    const kept = new ErrandQueue();
-    kept.push([{ to: 'roofCloud', hold: 'call' }]);
-    kept.follow({ cloudCall: true });
-    expect(kept.current()).toEqual({ to: 'roofCloud', hold: 'call' });
-  });
 });
 
 /** A world with only what the PM's errands read (P1). */
 function pmWorld(over: Partial<OfficeWorld> = {}, workers: readonly string[] = ['w1', 'w2', 'w3', 'w4', 'w5', 'w6']): OfficeWorld {
   return {
-    projectName: 'P', agents: [], planRunId: 'run', planRevision: 1, banner: null, runs: [], notes: [], leadLabel: 'PLAN', racks: [], running: 0, prs: [], parcels: [], verifying: false, cloudCall: false, summary: '',
-    cues: workers.map((agentId) => ({ agentId, taskId: null, taskRevision: null, runId: 'run', attemptId: null, attemptRunning: false, attemptOutcome: null, recordId: null, fellBackToCloud: false, cloudCall: false, deviceCall: false, needsYou: false })),
-    resolvedApprovals: [], verdicts: [], delegations: [], epoch: 'p#1', pm: { id: null, name: 'Project Manager', busy: false }, meeting: { pm: false, why: null, agentIds: [] },
-    roof: { device: { place: 'device', count: 0, expected: [], observed: null, violation: null, locked: false, waiting: [] }, cloud: { place: 'cloud', count: 0, expected: [], observed: null, violation: null, locked: false, waiting: [] }, fellBack: null, fellBackCount: 0, summary: '', offline: false },
+    projectName: 'P', agents: [], planRunId: 'run', planRevision: 1, banner: null, runs: [], notes: [], leadLabel: 'PLAN', racks: [], running: 0, prs: [], parcels: [], verifying: false, summary: '',
+    cues: workers.map((agentId) => ({ agentId, taskId: null, taskRevision: null, runId: 'run', attemptId: null, attemptRunning: false, attemptOutcome: null, recordId: null, fellBackToCloud: false, needsYou: false })),
+    resolvedApprovals: [], verdicts: [], delegations: [], epoch: 'p#1', pm: { id: null, name: 'Project Manager' }, meeting: { pm: false, why: null, agentIds: [] },
     ...over,
   } as OfficeWorld;
 }
@@ -126,7 +114,7 @@ describe('P1: the Project Manager\'s errands, read from two worlds in a row', ()
   });
 
   it('the first frame, and a new epoch, replay nothing: no walk for what was already there', () => {
-    const full = pmWorld({ planRevision: 3, meeting: { pm: true, why: 'plan', agentIds: [] }, delegations: [delegation('t1', 'w1')] });
+    const full = pmWorld({ planRevision: 3, meeting: { pm: true, why: 'review', agentIds: [] }, delegations: [delegation('t1', 'w1')] });
     expect(pmErrands(null, full)).toEqual({ errands: [], deskEnvelopes: [] });
     expect(pmErrands(pmWorld({ epoch: 'p#0' }), full)).toEqual({ errands: [], deskEnvelopes: [] });
   });
@@ -134,7 +122,7 @@ describe('P1: the Project Manager\'s errands, read from two worlds in a row', ()
   it('no errand starts unless an event caused it: an unchanged world, or one that changed elsewhere, sends it nowhere', () => {
     const w = pmWorld({ delegations: [delegation('t1', 'w1')], meeting: { pm: true, why: 'review', agentIds: ['w1'] } });
     expect(pmErrands(w, w)).toEqual({ errands: [], deskEnvelopes: [] });
-    expect(pmErrands(w, { ...w, pm: { ...w.pm, busy: true }, summary: 'changed', verifying: true })).toEqual({ errands: [], deskEnvelopes: [] });
+    expect(pmErrands(w, { ...w, summary: 'changed', verifying: true })).toEqual({ errands: [], deskEnvelopes: [] });
     // A delegation seen before is not seen again.
     expect(pmErrands(w, { ...w, delegations: [...w.delegations!] })).toEqual({ errands: [], deskEnvelopes: [] });
   });

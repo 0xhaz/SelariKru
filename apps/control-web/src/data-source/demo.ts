@@ -73,12 +73,10 @@ export async function loadDemoSession(fault: DemoFault | null, opts: { readonly 
   // Dev (`?demo`) and the hosted demo (H9, a build-time constant) only: the real build never bundles the mock.
   if (!import.meta.env.DEV && import.meta.env.VITE_HOSTED_DEMO !== '1') return null;
   const { createDemoDataSource } = await import('@selarikru/data-source-mock');
-  // H12 fix round 2 (N1): the demo's simulated offline reaches the demo server too, so its checkpoint calls fail as live ones would.
-  const { connectivity } = await import('../features/checkpoints/connectivity.ts');
   // H9 fix round 1 (H1): the demo is the hackathon build, coding workers off. Dev `?demo&codingWorkers=claude_code` alone turns them on, with the Claude catalog
   // and assignments; the hosted demo never does (a build-time constant, so the Claude data is not in its bundle).
   const claude = import.meta.env.DEV && import.meta.env.VITE_HOSTED_DEMO !== '1' && opts.codingWorkers === 'claude_code' ? (await import('@selarikru/data-source-mock')).CLAUDE_DEMO : null;
-  const mock = createDemoDataSource({ isOffline: () => connectivity.getState().simulatedOffline, ...(claude ? { codingWorkers: claude } : {}) });
+  const mock = createDemoDataSource(claude ? { codingWorkers: claude } : {});
   const every: Scheduler = (fn, ms) => {
     let last = mock.clock.nowMs();
     const off = mock.clock.onTick(() => {

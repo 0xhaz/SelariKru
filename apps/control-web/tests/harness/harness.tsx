@@ -10,7 +10,6 @@ import { createOnboardingApi } from '../../src/features/onboarding/index.ts';
 import { createProjectionStore, type ProjectionStore } from '../../src/shell/projection-store.ts';
 import { NO_PROJECT, projectFromUrl, useActiveProject } from '../../src/shell/active-project.ts';
 import { loadDemoSession } from '../../src/data-source/demo.ts';
-import { createCloudQuota } from '../../src/features/hosted/cloud-quota.ts';
 import { devConfigNotice } from '../../src/build/dev-config.ts';
 import { createLiveDataSource } from '@selarikru/data-source-live';
 import type { EngineeringDataSource, TerminalControlChannel, TerminalControlInputOutcome, TerminalControlState, TerminalState } from '@selarikru/view-protocol';
@@ -63,8 +62,8 @@ interface Scenario {
   extraApprovals?: Record<string, Record<string, unknown>>;
   /** H9 fix round 1 (I3): the dev notice for a missing Firebase config. */
   devConfigMissing?: boolean;
-  /** H9: mounts the shell as the hosted demo, with its cloud call cap already this far spent. */
-  hostedQuota?: { limit: number; used: number };
+  /** H9: mounts the shell as the hosted demo tour (Run locally). */
+  hosted?: boolean;
   /** H9: the snapshot's coding-workers setting. The demo fixtures are the hackathon build's: off. */
   codingWorkers?: 'off' | 'claude_code';
 }
@@ -72,7 +71,7 @@ interface Scenario {
 declare global {
   interface Window {
     __scenario?: Scenario;
-    __calls: { adapter: unknown[]; api: unknown[]; commands: unknown[]; sequences: number[]; checkpoints: unknown[] };
+    __calls: { adapter: unknown[]; api: unknown[]; commands: unknown[]; sequences: number[] };
     __spiedSource?: EngineeringDataSource;
     __advance?: (ms: number) => void;
     __allowFailureLoads?: () => void;
@@ -84,7 +83,7 @@ declare global {
 }
 
 const sc: Scenario = window.__scenario ?? {};
-window.__calls = { adapter: [], api: [], commands: [], sequences: [], checkpoints: [] };
+window.__calls = { adapter: [], api: [], commands: [], sequences: [] };
 
 const record = (kind: string, body: unknown) => window.__calls.api.push({ kind, body: JSON.parse(JSON.stringify(body)) });
 const reviewQueue = [...(sc.review ?? [])];
@@ -152,10 +151,6 @@ async function spiedShell(fixtureId: string): Promise<{ store: ProjectionStore; 
       const patched = (id: string, t: (typeof base.tasks)[string]): (typeof base.tasks)[string] => ({ ...t, ...(sc.dependsOn && id in sc.dependsOn ? { dependsOn: sc.dependsOn[id]! } : {}), ...(sc.taskPatch?.[id] ?? {}) });
       return { ...withWorkers, approvals: { ...base.approvals, ...(sc.extraApprovals ?? {}) } as typeof base.approvals, workers: Object.fromEntries(Object.entries(base.workers).map(([id, w]) => [id, { ...w, ...(sc.workerPatch?.[id] ?? {}) }])), runs: Object.fromEntries(Object.entries(base.runs).map(([id, r]) => [id, { ...r, ...(sc.runPatch ?? {}) }])), tasks: Object.fromEntries(Object.entries(base.tasks).map(([id, t]) => [id, patched(id, t)])), attempts: Object.fromEntries(Object.entries(base.attempts).map(([id, a]) => [id, { ...a, ...(sc.attemptPatch?.['*'] ?? {}), ...(sc.attemptPatch?.[id] ?? {}) }])) };
     },
-    // H13 fix round 1: what reaches the (demo) server's checkpoint store, so a spec can check restricted notes never do.
-    // Fix round 2: recorded once the (demo) server took it, so a save refused while offline is not counted as stored.
-    ...(session.source.saveAiCheckpoint ? { saveAiCheckpoint: async (projectId: string, cp: Parameters<NonNullable<EngineeringDataSource['saveAiCheckpoint']>>[1]) => { await session.source.saveAiCheckpoint!(projectId, cp); window.__calls.checkpoints.push({ method: 'saveAiCheckpoint', checkpoint: JSON.parse(JSON.stringify(cp)) }); } } : {}),
-    ...(session.source.deleteAiCheckpoint ? { deleteAiCheckpoint: (projectId: string, id: string) => { window.__calls.checkpoints.push({ method: 'deleteAiCheckpoint', checkpointId: id }); return session.source.deleteAiCheckpoint!(projectId, id); } } : {}),
     execute: (command) => {
       window.__calls.commands.push({ method: 'execute', command });
       if (sc.holdExecute) return new Promise(() => {});
@@ -241,11 +236,10 @@ if (sc.onboardingApi) {
   root.render(<StrictMode><AppShell store={shellStore} mode="live" projectLabel={live.projectId} assistant={null} /></StrictMode>);
 } else if (sc.spiedFixture) {
   // V1: no task agents, as in every root: each AI action says no provider is connected.
-  const hosted = sc.hostedQuota ? (() => { const q = createCloudQuota({ limit: sc.hostedQuota!.limit, storage: null }); for (let i = 0; i < sc.hostedQuota!.used; i++) q.reserve(); return { quota: q }; })() : null;
   void spiedShell(sc.spiedFixture).then(({ store: spied, label }) => {
     root.render(
       <StrictMode>
-        <AppShell store={spied} mode={sc.observed ? 'live' : 'mock'} projectLabel={label} assistant={null} hosted={hosted} devNotice={sc.devConfigMissing ? devConfigNotice({ dev: true, configured: false }) : null} />
+        <AppShell store={spied} mode={sc.observed ? 'live' : 'mock'} projectLabel={label} assistant={null} hosted={sc.hosted === true} devNotice={sc.devConfigMissing ? devConfigNotice({ dev: true, configured: false }) : null} />
       </StrictMode>,
     );
   });

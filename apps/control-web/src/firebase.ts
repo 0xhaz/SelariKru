@@ -1,8 +1,6 @@
 import { getAuth, connectAuthEmulator } from 'firebase/auth';
-import { connectivity, isOnline } from './features/checkpoints/connectivity.ts';
 import { FirebaseHybridAssistantAdapter, createFirebaseSdk, type FetchRoute } from '@selarikru/inference-firebase-web';
 import { app } from './firebase-app.ts';
-import { sessionCalls } from './features/calls/session.ts';
 
 // H9: the web config comes from the VITE_FIREBASE_* env variables (firebase-app.ts), never from the source.
 export { app };
@@ -17,13 +15,13 @@ if (usingAuthEmulator) {
 /** App Check (reCAPTCHA Enterprise) is set up inside createFirebaseSdk; the debug provider exists only when import.meta.env.DEV. */
 /**
  * `fetchRoute` reads a task's route fresh before every AI call that names a task: the live data source's `getTaskRoute` (LiveRoot wires it). With no source there is
- * none, and a call that names a task is blocked (`route_fetch_failed`); calls that name no task, such as onboarding drafts, are unaffected. Where each call ran is
- * reported through the `route.report` command by the task agents (features/hybrid/agents.ts).
+ * none, and a call that names a task is blocked (`route_fetch_failed`); calls that name no task, such as onboarding drafts, are unaffected. V1: nothing calls this; step (d)
+ * removes it.
  */
 export function createAdapter(fetchRoute: FetchRoute = async () => { throw new Error('no task route source is wired'); }): FirebaseHybridAssistantAdapter {
   const siteKey = import.meta.env.VITE_RECAPTCHA_SITE_KEY as string | undefined;
-  // H12: a call that needs the cloud while this browser is offline waits as a checkpoint instead of being sent.
-  return new FirebaseHybridAssistantAdapter({ sdk: createFirebaseSdk({ app, recaptchaSiteKey: siteKey || undefined }), fetchRoute, isOnline, onTelemetry: (e) => sessionCalls.getState().add(e), onNetworkFailure: (e) => connectivity.getState().reportNetworkFailure(e), onNetworkSuccess: () => connectivity.getState().reportNetworkSuccess() });
+  // T1.2b: the offline queue and the AI calls board are gone; step (d) removes this adapter.
+  return new FirebaseHybridAssistantAdapter({ sdk: createFirebaseSdk({ app, recaptchaSiteKey: siteKey || undefined }), fetchRoute, isOnline: () => typeof navigator === 'undefined' || navigator.onLine });
 }
 
 export const getOwnerToken = async (): Promise<string> => {

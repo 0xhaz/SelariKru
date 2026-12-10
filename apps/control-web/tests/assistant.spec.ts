@@ -14,7 +14,6 @@ async function open(page: Page, scenario: Record<string, unknown> = {}): Promise
 }
 
 const calls = (page: Page) => page.evaluate(() => (window as any).__calls as { api: any[] });
-const indicator = (page: Page) => page.getByRole('region', { name: 'Assistant inference' });
 const generate = (page: Page) => page.getByRole('button', { name: 'Generate draft' }).click();
 const scan = async (page: Page) => {
   const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
@@ -41,8 +40,6 @@ test('fixture output visibly marked and excluded from evidence', async ({ page }
 
   const out = page.getByRole('region', { name: 'Draft output' });
   await expect(out.getByText('Demo data', { exact: true })).toBeVisible();
-  await expect(indicator(page).getByTestId('inf-source')).toContainText('Demo data');
-  await expect(indicator(page).getByTestId('inf-source')).not.toContainText('On-device');
   await expect(out).toContainText('Not evidence');
   await expect(page.getByRole('button', { name: 'Review with server' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Accept plan' })).toHaveCount(0);

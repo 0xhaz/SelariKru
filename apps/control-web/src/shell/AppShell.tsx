@@ -28,7 +28,6 @@ import { EvidenceView } from '../features/evidence/EvidenceView.tsx';
 import { buildEvidence, type EvidenceModel } from '../features/evidence/model.ts';
 import { BenchmarkView } from '../features/benchmark/BenchmarkView.tsx';
 import { PmPanel } from '../features/pm/PmPanel.tsx';
-import { AiCallsView } from '../features/calls/AiCallsView.tsx';
 import { BrainConflicts, BrainView } from '../features/brain/BrainView.tsx';
 import { ProductFollowUps, ProductView } from '../features/product/ProductView.tsx';
 import { HandoverDecisions } from '../features/handover/ContinueInCloud.tsx';
@@ -40,7 +39,7 @@ import { applyFont, savedFont } from '../theme/fonts.ts';
 import { OfficeCanvas } from '../office/OfficeCanvas.tsx';
 import { buildOfficeWorld, type OfficeWorld } from '../office/model.ts';
 import { ActivityFeed } from './hud/ActivityFeed.tsx';
-import { aiRunCounts, latestFallback, recentActivity } from './hud/activity.ts';
+import { recentActivity } from './hud/activity.ts';
 import { usePlayback, type Playback } from './playback.ts';
 import { ConnectionBanner } from './hud/ConnectionBanner.tsx';
 import { OfficeHome } from './hud/OfficeHome.tsx';
@@ -53,27 +52,8 @@ import { shortcutFor } from './shortcuts.ts';
 import { ui } from './ui-store.ts';
 import { TITLES, frameOf } from './views.ts';
 import { useUi } from './ui-store.ts';
-import type { AssistantSdk, DeviceReadiness, FirebaseHybridAssistantAdapter } from '@selarikru/inference-firebase-web';
-import type { CloudQuota } from '../features/hosted/cloud-quota.ts';
-import { quotaText } from '../features/hosted/quota-store.ts';
-import { EMPTY_QUOTA_STORE } from '../features/hosted/quota-store.ts';
-import { NanoBanner } from '../features/hosted/NanoBanner.tsx';
 import { RunLocallyCard } from '../features/hosted/RunLocally.tsx';
 import { Tour, startTour } from '../features/tour/Tour.tsx';
-import { createAgents, type AgentsPort } from '../features/hybrid/agents.ts';
-import { hybridResults, resultKey } from '../features/hybrid/context.tsx';
-import { EMPTY_CHECKPOINT_STORE, createCheckpointEngine, type CheckpointEngine, type CheckpointRunner } from '../features/checkpoints/engine.ts';
-import { defaultDeviceStore } from '../features/checkpoints/device-store.ts';
-import { connectivity, isOnline, onReconnect, useOnlineNow, useSimulatedOffline, watchNavigator } from '../features/checkpoints/connectivity.ts';
-import { checkpointActivity, waitingCloudCalls } from '../features/checkpoints/model.ts';
-import { PausedWork } from '../features/checkpoints/PausedWork.tsx';
-import { pausedRows } from '../features/checkpoints/model.ts';
-import { approvedBriefSha, briefKey, checkStateAfterResume, pmBrief } from '../features/pm/brief-store.ts';
-import type { PmOutcome } from '../features/pm/runner.ts';
-import { pmConversation } from '../features/pm/PmPanel.tsx';
-import type { AgentActionKind } from '../features/hybrid/model.ts';
-import { HybridProvider, useInFlight, useOnline, type HybridValue } from '../features/hybrid/context.tsx';
-import { DEFAULT_BROWSER, workerRouteText } from '../features/hybrid/model.ts';
 import { OwnerProvider, type OwnerValue } from '../features/owner/context.tsx';
 import { createOwnerCommands } from '../features/owner/commands.ts';
 
@@ -97,33 +77,10 @@ export interface AppShellProps {
   readonly playback?: Playback | null;
   /** Link that leaves demo mode, for the assistant notice. */
   readonly leaveDemoHref?: string;
-  /**
-   * What runs the task agents (H4): the live Firebase AI Logic adapter, wired to the source's fresh route reads, or under demo data a stand-in SDK whose answers are
-   * labelled demo data. Absent: no AI actions are offered.
-   */
-  readonly agentRuntime?: { readonly adapter?: Pick<FirebaseHybridAssistantAdapter, 'runAgent'>; readonly sdk?: AssistantSdk; readonly simulated: boolean; readonly liveModel?: boolean } | null;
-  /** H12: who this browser's checkpoints belong to (the signed-in owner's uid). The device store is scoped to it. Default: the demo operator, or the owner. */
-  readonly ownerKey?: string;
-  /** H9: the hosted demo. Its per-tab cloud call cap is shown in the top bar, and of the debug controls only Go offline is offered. */
-  readonly hosted?: { readonly quota: CloudQuota } | null;
-  /** H9: whether Gemini Nano is available in this browser, checked once on first load (the hosted and real builds). Absent: not checked. */
-  readonly deviceAvailability?: (() => Promise<DeviceReadiness>) | null;
+  /** H9: the hosted demo tour. It offers Run locally, and no debug controls. */
+  readonly hosted?: boolean;
   /** H9 fix round 1 (I3): a development notice shown over the shell, such as the missing Firebase config. Null: none. */
   readonly devNotice?: string | null;
-}
-
-/** H12: one device store per tab (IndexedDB, or memory without it). */
-let sharedDeviceStore: ReturnType<typeof defaultDeviceStore> | null = null;
-const deviceStore = () => (sharedDeviceStore ??= defaultDeviceStore());
-
-/** H12, demo only (Debug): simulates going offline and reconnecting. It never changes the browser's own online state. Demo data, never evidence. */
-function DemoNetwork({ offline }: { offline: boolean }) {
-  return (
-    <div className="mt-2 space-y-1 p-1" data-testid="demo-network">
-      <button type="button" className="btn text-[14px]" aria-pressed={offline} onClick={() => connectivity.getState().simulateOffline(!offline)}>{offline ? 'Go online' : 'Go offline'}</button>
-      <p className="text-sm">Demo only: {offline ? 'simulated offline. Steps that need the cloud wait as checkpoints.' : 'simulates losing the connection.'} The browser&apos;s own online state is not changed.</p>
-    </div>
-  );
 }
 
 /** One polite announcement per change of connection state or attention count. Heartbeats and ticks say nothing. */
@@ -157,7 +114,7 @@ function AssistantNotice({ leaveDemoHref }: { leaveDemoHref?: string | undefined
 let epochSeq = 0;
 const nextEpoch = (): number => (epochSeq += 1);
 
-export function AppShell({ store, mode, projectLabel, account, assistant, onboarding, devPanel, leaveDemoHref, agentRuntime = null, playback = null, ownerKey, hosted = null, deviceAvailability = null, devNotice = null }: AppShellProps) {
+export function AppShell({ store, mode, projectLabel, account, assistant, onboarding, devPanel, leaveDemoHref, playback = null, hosted = false, devNotice = null }: AppShellProps) {
   const route = useRoute();
   useEffect(applyTheme, []);
   // The font style is a per-browser choice (Settings, Project). theme-init.js applies it before first paint; this covers pages without it.
@@ -333,93 +290,24 @@ export function AppShell({ store, mode, projectLabel, account, assistant, onboar
   // Development only: the reference's debug panel.
   // Under ?demo it opens with the demo controls in it (fixture, advance, restart); close it to see the office alone.
   const [debugOpen, setDebugOpen] = useState(() => import.meta.env.DEV && mode === 'mock' && devPanel != null);
-  // H9: the hosted demo keeps one debug control, Go offline. Every other debug control is development only.
-  const debugAllowed = import.meta.env.DEV || (import.meta.env.VITE_HOSTED_DEMO === '1' && hosted !== null);
-  const quotaState = useStore(hosted?.quota.store ?? EMPTY_QUOTA_STORE);
-  // The task agents, and their calls in flight for the office's desk marks and rooftop cloud deck.
-  // H12: the AI step checkpoints (the offline queue), kept on this device and, when not restricted, by the server. One engine per project and source.
-  const owner = ownerKey ?? (mode === 'mock' ? 'demo-operator' : 'owner');
-  // H13 fix round 1 (I3): the engine's own kept checkpoints back an approval after a reload, before the panel has opened.
-  const engineRef = useRef<CheckpointEngine | null>(null);
-  const engine = useMemo(() => {
-    const src = state.agentSource;
-    if (!agentRuntime || !src?.getTaskRoute || !src.getTaskContext) return null;
-    const projectId = state.projectId;
-    const created = createCheckpointEngine({
-      projectId, ownerKey: owner, device: deviceStore(),
-      server: src.saveAiCheckpoint ? { saveAiCheckpoint: src.saveAiCheckpoint, ...(src.listAiCheckpoints ? { listAiCheckpoints: src.listAiCheckpoints } : {}), ...(src.claimAiCheckpointEscalation ? { claimAiCheckpointEscalation: src.claimAiCheckpointEscalation } : {}), ...(src.claimAiCheckpointSend ? { claimAiCheckpointSend: src.claimAiCheckpointSend } : {}), ...(src.deleteAiCheckpoint ? { deleteAiCheckpoint: src.deleteAiCheckpoint } : {}) } : null,
-      getTaskRoute: (taskId) => src.getTaskRoute!(projectId, taskId),
-      getTaskContext: (taskId, destination, callOverride, contextId) => src.getTaskContext!(projectId, taskId, destination, callOverride, contextId),
-      ...(src.getTaskFiles ? { getTaskFiles: (taskId: string, paths: readonly string[]) => src.getTaskFiles!(projectId, taskId, paths) } : {}),
-      snapshot: () => store.getState().projection?.snapshot ?? null, isOnline,
-      // The projection's own clock: the demo's under demo data, so checkpoints sit in the same timeline as everything else.
-      now: () => new Date(store.getState().nowMs),
-      // H13: a paused plan brief check is sent only with the brief the owner has approved now, by hash.
-      currentBriefSha: (cp) => approvedBriefSha(cp.runId, cp.taskId, engineRef.current?.store.getState().checkpoints, store.getState().projection?.snapshot ?? null),
-    });
-    engineRef.current = created;
-    return created;
-  }, [agentRuntime, state.agentSource, state.projectId, store, owner]);
-  const agents = useMemo((): AgentsPort | null => (agentRuntime && state.agentSource ? createAgents({
-    projectId: state.projectId, source: state.agentSource, ...agentRuntime,
-    execute: (c) => store.getState().execute(c), snapshot: () => store.getState().projection?.snapshot ?? null,
-    checkpoints: engine,
-    // A step that continued a paused checkpoint shows its outcome where the step lives: its task's AI actions, or the PM conversation.
-    onResumed: (req, outcome) => {
-      if (req.kind === 'pmVerify' || req.kind === 'pmVerifyNoWeb') {
-        // H13: a paused brief check, sent after reconnecting: its result goes where the brief lives.
-        const kind = req.kind;
-        // Fix round 1 (M2): a refused or paused resume is shown too, not only a result.
-        const o = outcome as PmOutcome & { simulated: boolean };
-        const runId = o.kind === 'result' ? o.runId : store.getState().projection?.snapshot?.tasks[req.taskId]?.runId;
-        if (runId) pmBrief.getState().set(briefKey(runId, req.taskId), () => ({ check: checkStateAfterResume(kind, o, approvedBriefSha(runId, req.taskId, engineRef.current?.store.getState().checkpoints, store.getState().projection?.snapshot ?? null)) }));
-      } else if (req.kind.startsWith('pm')) {
-        pmConversation.getState().add({ who: 'owner', text: req.question ?? '', restricted: req.restricted === true, kind: req.kind as never });
-        pmConversation.getState().add({ who: 'pm', reply: { kind: req.kind as never, subjectTaskId: req.taskId, outcome: outcome as never } });
-      } else {
-        hybridResults.getState().set(resultKey(req.taskId, req.kind as AgentActionKind), { phase: 'done', outcome: outcome as never });
-      }
-      store.getState().refresh();
-    },
-  }) : null), [agentRuntime, state.agentSource, state.projectId, store, engine]);
-  useEffect(() => {
-    if (!engine || !agents) return;
-    engine.attach(agents as unknown as CheckpointRunner);
-    watchNavigator();
-    // A reload, or a new tab: the queue is read back, and whatever may be sent now is checked again and sent.
-    void engine.load().then(() => engine.reconnect());
-    return onReconnect(connectivity, () => void engine.reconnect());
-  }, [engine, agents]);
-  const checkpointState = useStore(engine?.store ?? EMPTY_CHECKPOINT_STORE);
-  const onlineNow = useOnlineNow();
-  const simulatedOffline = useSimulatedOffline();
-  const calls = useInFlight(agents);
+  // Debug is development only, and never over the hosted demo tour.
+  const debugAllowed = import.meta.env.DEV && !hosted;
   const pmItems = pmProposals((x) => x.items);
-  const online = useOnline();
-  const hybrid = useMemo((): HybridValue => ({
-    projectId: state.projectId, snapshot, live: connection === 'live', mode, execute: state.execute, refresh: state.refresh, resync: state.resync, agents,
-    browser: { ...DEFAULT_BROWSER, online: online && onlineNow }, handover: state.handover, checkpoints: engine,
-  }), [state.projectId, snapshot, connection, mode, state.execute, state.refresh, state.resync, agents, online, onlineNow, state.handover, engine]);
   // The owner's commands (no model in any of them): Action items' Assign reads them.
   const ownerValue = useMemo((): OwnerValue => ({
     projectId: state.projectId, snapshot, live: connection === 'live', mode, execute: state.execute, refresh: state.refresh, resync: state.resync, handover: state.handover,
-    commands: state.agentSource ? createOwnerCommands(state.projectId, state.agentSource) : null,
-  }), [state.projectId, snapshot, connection, mode, state.execute, state.refresh, state.resync, state.handover, state.agentSource]);
+    commands: state.owner ? createOwnerCommands(state.projectId, state.owner) : null,
+  }), [state.projectId, snapshot, connection, mode, state.execute, state.refresh, state.resync, state.handover, state.owner]);
   // A new store is a new projection (another fixture or project, or the demo loop starting over): the office treats it as a fresh start (round 2).
   const epoch = useMemo(() => nextEpoch(), [store]);
   const world = useMemo((): OfficeWorld | null => {
     if (!snapshot || !team) return null;
-    // H12: a step waiting to be sent to the cloud stands at the rooftop CLOUD deck, marked waiting; offline, the roof says so.
-    const waiting = waitingCloudCalls(Object.values(checkpointState.checkpoints)).filter((w) => !calls.some((c) => c.taskId === w.taskId));
-    try { return buildOfficeWorld(snapshot, team, projectLabel, planRunId, [...calls.map((c) => ({ taskId: c.taskId, place: c.place, stepKind: c.kind })), ...waiting], `${snapshot.meta.projectId}#${epoch}`, { offline: !onlineNow }); } catch { return null; }
-  }, [snapshot, team, projectLabel, planRunId, calls, epoch, checkpointState.checkpoints, onlineNow]);
+    try { return buildOfficeWorld(snapshot, team, projectLabel, planRunId, `${snapshot.meta.projectId}#${epoch}`); } catch { return null; }
+  }, [snapshot, team, projectLabel, planRunId, epoch]);
   const activity = useMemo(() => {
     if ((route !== 'office' && !panelWide) || !snapshot) return [];
-    const titleOf = (id: string): string => snapshot.tasks[id]?.title ?? id;
-    try { return recentActivity(snapshot, 7, checkpointActivity(Object.values(checkpointState.checkpoints), titleOf)); } catch { return []; }
-  }, [route, panelWide, snapshot, checkpointState.checkpoints]);
-  const fallback = useMemo(() => { try { return snapshot && world ? latestFallback(snapshot, world.planRunId) : null; } catch { return null; } }, [snapshot, world]);
-  const aiCounts = useMemo(() => { try { return snapshot && world ? aiRunCounts(snapshot, world.planRunId) : null; } catch { return null; } }, [snapshot, world]);
+    try { return recentActivity(snapshot, 7); } catch { return []; }
+  }, [route, panelWide, snapshot]);
   const frame = frameOf(route);
   // The Action items drawer: what workers ask with no card of its own goes under "From workers"; records needing nothing from you stay visible as "Noted".
   const titles = useMemo(() => Object.fromEntries(Object.values(snapshot?.tasks ?? {}).map((t) => [t.taskId, t.title ?? t.taskId])), [snapshot]);
@@ -442,18 +330,12 @@ export function AppShell({ store, mode, projectLabel, account, assistant, onboar
   };
   // H11 fix round 1 (I3): the Project Manager's assignments waiting for the owner count as waiting too.
   const pmWaiting = proposalRows(snapshot, pmItems).length;
-  // H12: paused AI steps count as waiting on you too.
-  const titleOfTask = (id: string): string => snapshot?.tasks[id]?.title ?? id;
-  const pausedCount = engine ? pausedRows(checkpointState, titleOfTask, onlineNow).length : 0;
-  const waitingCount = (builtDecisions.decisions?.waiting ?? 0) + asks.length + pmWaiting + pausedCount;
+  const waitingCount = (builtDecisions.decisions?.waiting ?? 0) + asks.length + pmWaiting;
   // Each panel row shows its office robot and, for the first nine, the number key that opens it.
   const agentById = useMemo(() => new Map(world?.agents.map((a) => [a.id, a]) ?? []), [world]);
   const mark = (id: string, i: number): RowDecor => {
     const a = agentById.get(id);
-    // The worker card shows the effective route of its task's AI steps (inference), beside its model and sandbox.
-    const taskId = snapshot?.workers[id]?.taskId ?? team?.rows.find((r) => r.workerId === id)?.task?.taskId ?? null;
-    const route = taskId ? snapshot?.tasks[taskId]?.route : undefined;
-    return { portrait: a ? <Portrait color={a.color} size={40} /> : null, key: i < 9 ? String(i + 1) : null, chip: a?.state ?? null, route: route ? workerRouteText(route) : null };
+    return { portrait: a ? <Portrait color={a.color} size={40} /> : null, key: i < 9 ? String(i + 1) : null, chip: a?.state ?? null };
   };
   const headerH = useHeaderHeight(headerRef);
   // On the office screen its own panels sit at the left of the canvas; the camera keeps the office clear of them where there is room.
@@ -534,8 +416,7 @@ export function AppShell({ store, mode, projectLabel, account, assistant, onboar
               fromWorkers={actionsFromWorkers} noted={actionsNoted} workerOf={workerOfCard}
               connection={connection} error={state.error} model={builtDecisions.decisions} failure={builtDecisions.failure} confirmedAt={confirmedAt} nowMs={state.nowMs} mode={mode} leaveDemoHref={leaveDemoHref}
               delivery={overview ? { criteria: overview.delivery.criteriaLabel, blocker: overview.delivery.blocker } : null}
-              elsewhere={(overview ? overview.attention.filter((i) => i.needsOperator && i.decisionId === null).length : 0) + pausedCount}
-              paused={engine ? <PausedWork engine={engine} titleOf={titleOfTask} simulated={mode === 'mock'} /> : null}
+              elsewhere={overview ? overview.attention.filter((i) => i.needsOperator && i.decisionId === null).length : 0}
               counted={overview ? overview.attention.filter((i) => i.needsOperator && i.decisionId !== null).length : 0}
               onRestart={state.restart} onExecute={state.execute} onRefresh={state.refresh} onResync={state.resync}
               brain={<><PmProposals /><BrainConflicts port={state.brain} /><ProductFollowUps port={state.product} /><HandoverDecisions port={state.handover} refreshKey={snapshot?.meta.cursor ?? '0'} live={connection === 'live'} titleOf={(id) => snapshot?.tasks[id]?.title ?? null} /></>}
@@ -563,11 +444,6 @@ export function AppShell({ store, mode, projectLabel, account, assistant, onboar
         {route === 'pm' ? (
           <RouteBoundary resetKey="pm">
             <PmPanel />
-          </RouteBoundary>
-        ) : null}
-        {route === 'calls' ? (
-          <RouteBoundary resetKey="calls">
-            <AiCallsView source={state.agentSource} snapshot={snapshot} projectId={state.projectId} simulated={mode === 'mock'} />
           </RouteBoundary>
         ) : null}
         {route === 'benchmark' ? (
@@ -600,7 +476,6 @@ export function AppShell({ store, mode, projectLabel, account, assistant, onboar
 
   return (
     <OwnerProvider value={ownerValue}>
-    <HybridProvider value={hybrid}>
     <div className="relative min-h-screen">
       <div ref={chromeRef}>
         <OfficeCanvas world={world} insets={insets} onOpenWorker={openWorker} onOpenPlace={openPlace} subject={frame === 'office'} speed={mode === 'mock' ? speed : 1} paused={frame === 'settings' || (frame === 'drawer' && drawerMaximized && panelWide)} />
@@ -609,17 +484,16 @@ export function AppShell({ store, mode, projectLabel, account, assistant, onboar
         <TopBar
           ref={headerRef} route={route} projectLabel={projectLabel} mode={mode} connection={connection} confirmedAt={confirmedAt} nowMs={state.nowMs} account={account}
           attentionCount={attentionCount} attentionNumber={builtDecisions.decisions ? waitingCount : null} attentionUrgent={overview !== null && overview.needsYou > 0} attentionBadge={attentionBadge} decisionCount={decisionCount} panelWide={panelWide}
-          runs={world?.runs ?? []} planRunId={world?.planRunId ?? planRunId} onPlanRun={setPlanRunId} speed={speed} onSpeed={setSpeed} running={world ? world.running : null} aiCounts={aiCounts}
+          runs={world?.runs ?? []} planRunId={world?.planRunId ?? planRunId} onPlanRun={setPlanRunId} speed={speed} onSpeed={setSpeed} running={world ? world.running : null}
           workers={world?.agents.filter((a) => !a.notStarted).map((a) => ({ id: a.id, name: a.name })) ?? []} selectedWorker={workerId}
-          debugOpen={debugOpen} onDebug={debugAllowed ? () => setDebugOpen((o) => !o) : null} quota={hosted ? quotaText(quotaState) : null} onTour={mode === 'mock' ? () => startTour(state.projectId) : null}
+          debugOpen={debugOpen} onDebug={debugAllowed ? () => setDebugOpen((o) => !o) : null} hosted={hosted} onTour={mode === 'mock' ? () => startTour(state.projectId) : null}
           teamToggle={<TeamFoldToggle status={panelStatus} open={foldOpen} onOpenChange={setFoldOpen} regionId={foldId} />}
           teamFold={<TeamFoldRegion status={panelStatus} open={foldOpen} onOpenChange={setFoldOpen} regionId={foldId} selectedId={workerId} onOpen={openWorker} mark={mark} />}
         />
         <ConnectionBanner connection={connection} />
         {devNotice ? <p role="status" data-testid="dev-config-missing" className="z-50 mx-3 mt-3 border-2 border-ink bg-warning-tint px-3 py-1 text-[14px] font-semibold text-fg rounded-[4px] xl:fixed xl:left-1/2 xl:top-[calc(var(--header-h,74px)+26px)] xl:mx-0 xl:mt-0 xl:-translate-x-1/2">{devNotice}</p> : null}
-        {deviceAvailability ? <NanoBanner check={deviceAvailability} snapshot={snapshot} /> : null}
         {panelWide ? <TeamPanelSide status={panelStatus} selectedId={workerId} onOpen={openWorker} mark={mark} below={hosted ? <RunLocallyCard /> : null} /> : null}
-        {panelWide ? <ActivityFeed items={activity} fallback={fallback} nowMs={state.nowMs} stale={stale} /> : null}
+        {panelWide ? <ActivityFeed items={activity} nowMs={state.nowMs} stale={stale} /> : null}
       </div>
 
       {/* The screen in front of the office. Under a worker open beside the team cards it is inert; the scrim and the hint say why it does not respond. */}
@@ -628,7 +502,7 @@ export function AppShell({ store, mode, projectLabel, account, assistant, onboar
         {frame === 'office' ? (
           <>
             {pausedHint ? <div className="fixed inset-x-0 top-[var(--header-h,74px)]">{pausedHint}</div> : null}
-            <OfficeHome world={world} wide={panelWide} activity={<ActivityFeed items={activity} fallback={fallback} nowMs={state.nowMs} stale={stale} />} />
+            <OfficeHome world={world} wide={panelWide} activity={<ActivityFeed items={activity} nowMs={state.nowMs} stale={stale} />} />
           </>
         ) : frame === 'settings' ? (
           <SettingsModal paused={pausedHint}>{views}</SettingsModal>
@@ -638,8 +512,7 @@ export function AppShell({ store, mode, projectLabel, account, assistant, onboar
           </ViewDrawer>
         )}
         {/* Inside the page region, so it is inert like the rest of the page while a worker is open beside the team cards. */}
-        {import.meta.env.DEV && hosted === null && debugOpen ? <DebugPanel connection={connection} snapshot={snapshot} world={world} onClose={() => setDebugOpen(false)}>{devPanel}{mode === 'mock' ? <DemoNetwork offline={simulatedOffline} /> : null}</DebugPanel> : null}
-        {(import.meta.env.DEV || import.meta.env.VITE_HOSTED_DEMO === '1') && hosted !== null && debugOpen ? <DebugPanel hosted connection={connection} snapshot={snapshot} world={world} onClose={() => setDebugOpen(false)}><DemoNetwork offline={simulatedOffline} /></DebugPanel> : null}
+        {debugAllowed && debugOpen ? <DebugPanel connection={connection} snapshot={snapshot} world={world} onClose={() => setDebugOpen(false)}>{devPanel}</DebugPanel> : null}
       </div>
       {/* The page under a worker open beside the team cards is inert, and an inert region is not hit-tested: this catcher gives the paused area its arrow pointer. */}
       {drawerBeside ? <div aria-hidden="true" className="fixed z-[19] cursor-default xl:top-[var(--header-h,74px)] xl:right-4 xl:bottom-4 xl:left-[312px]" /> : null}
@@ -660,7 +533,6 @@ export function AppShell({ store, mode, projectLabel, account, assistant, onboar
         />
       ) : null}
     </div>
-    </HybridProvider>
     </OwnerProvider>
   );
 }

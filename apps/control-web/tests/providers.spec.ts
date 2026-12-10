@@ -25,8 +25,9 @@ test('Boards: the Pipeline task inspector says no AI provider is connected, and 
   const none = inspector.getByTestId('no-provider');
   await expect(none).toHaveText(NO_PROVIDER);
   await expect(inspector.getByTestId('agent-action')).toHaveCount(0);
-  // Owner settings that are not AI calls still work: the task's "Runs on" control is there.
-  await expect(inspector.getByTestId('runs-on')).toBeVisible();
+  // T1.2b: the "Runs on" control went with the hybrid, from the inspector and the Pipeline rows.
+  await expect(page.getByTestId('runs-on')).toHaveCount(0);
+  await expect(inspector.getByText('Runs on')).toHaveCount(0);
   await axe(page);
   await none.getByRole('link', { name: 'Settings › Providers' }).click();
   await expect(page).toHaveURL(/#\/settings\?section=providers$/);
@@ -49,6 +50,10 @@ test('Talk to the PM says no AI provider is connected, once, in place of its que
   const panel = page.getByTestId('pm-panel');
   await expect(panel.getByTestId('no-provider')).toHaveCount(1);
   await expect(panel.getByTestId('no-provider')).toHaveText(NO_PROVIDER);
+  // T1.2b: neutral copy, with no hybrid in it.
+  await expect(panel).toContainText('The Project Manager coordinates the workers');
+  await expect(panel).toContainText('Connecting an AI provider for it arrives in a later release.');
+  await expect(panel).not.toContainText(/Firebase|Gemini|web research/i);
   await expect(page.getByTestId('pm-question')).toHaveCount(0);
   await expect(page.getByTestId('pm-brief')).toHaveCount(0);
   await axe(page);

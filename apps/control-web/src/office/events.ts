@@ -1,7 +1,7 @@
 // What happened between two office worlds in a row (H7 fix), and the walk and effect each happening gets. SelariKru's own.
 //
-// Walking and effects are decoration, but every one follows a real change in the snapshot (or, for a cloud call, a call this browser really has in
-// flight). Nothing is invented: no message, walk or burst appears without its event.
+// Walking and effects are decoration, but every one follows a real change in the snapshot. Nothing is invented: no message, walk or burst appears without
+// its event.
 
 import type { ErrandStep } from './actors/errands.ts';
 import type { OfficeWorld } from './model.ts';
@@ -11,12 +11,6 @@ export type OfficeEvent =
   | { readonly kind: 'claimed'; readonly agentId: string }
   /** The worker's task has a new revision (a replan). */
   | { readonly kind: 'replanned'; readonly agentId: string }
-  /** A cloud AI call for its task is in flight; it ends when the record lands. */
-  | { readonly kind: 'cloudCallStarted'; readonly agentId: string }
-  | { readonly kind: 'cloudCallEnded'; readonly agentId: string }
-  /** A device AI call for its task is in flight (round 4: the robot waits at the roof's device box). */
-  | { readonly kind: 'deviceCallStarted'; readonly agentId: string }
-  | { readonly kind: 'deviceCallEnded'; readonly agentId: string }
   /** A new conforming record says the call fell back from this device to the cloud. */
   | { readonly kind: 'fellBackToCloud'; readonly agentId: string }
   /** The worker's attempt ended well: its change set is published. */
@@ -48,10 +42,6 @@ export function officeEvents(prev: OfficeWorld | null, next: OfficeWorld): Offic
     if (c.attemptId !== null && c.attemptRunning && c.attemptId !== b.attemptId) out.push({ kind: 'claimed', agentId: id });
     else if (c.taskId !== null && c.taskId === b.taskId && c.taskRevision !== null && b.taskRevision !== null && c.taskRevision > b.taskRevision) out.push({ kind: 'replanned', agentId: id });
     if (c.attemptId !== null && c.attemptId === b.attemptId && b.attemptRunning && !c.attemptRunning && c.attemptOutcome === 'succeeded') out.push({ kind: 'published', agentId: id });
-    if (c.cloudCall && !b.cloudCall) out.push({ kind: 'cloudCallStarted', agentId: id });
-    if (!c.cloudCall && b.cloudCall) out.push({ kind: 'cloudCallEnded', agentId: id });
-    if (c.deviceCall && !b.deviceCall) out.push({ kind: 'deviceCallStarted', agentId: id });
-    if (!c.deviceCall && b.deviceCall) out.push({ kind: 'deviceCallEnded', agentId: id });
     if (c.recordId !== null && c.recordId !== b.recordId && c.fellBackToCloud) out.push({ kind: 'fellBackToCloud', agentId: id });
     if (c.needsYou && !b.needsYou) out.push({ kind: 'needsYou', agentId: id });
   }
@@ -92,8 +82,6 @@ export function errandFor(e: OfficeEvent): ErrandStep[] {
   switch (e.kind) {
     case 'claimed':
     case 'replanned': return [{ to: 'plan', linger: 1.2, emote: 'talk' }, { to: 'seat' }];
-    case 'cloudCallStarted': return [{ to: 'roofCloud', hold: 'call' }];
-    case 'deviceCallStarted': return [{ to: 'roofDevice', hold: 'call' }];
     case 'fellBackToCloud': return [{ to: 'roofDevice', linger: 1 }, { to: 'roofCloud', linger: 2 }, { to: 'seat' }];
     case 'published': return [{ to: 'drop', carry: true, linger: 0.6, emote: 'ok' }, { to: 'seat' }];
     case 'prOpened': return [{ to: 'prs', linger: 1.5 }, { to: 'seat' }];

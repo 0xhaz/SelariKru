@@ -1,3 +1,4 @@
+import type { OwnerSource } from '../features/owner/commands.ts';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { startProjection, type AuthorizedTerminalRequest, type TerminalChannel, type TerminalControlChannel, type AuthorizedViewCommand, type Clock, type CommandReceipt, type DataSourceError, type EngineeringDataSource, type ProjectionSession, type ProjectionState, type RunFailuresView, type SessionStatus, type AttemptContextView, type BrainAction, type BrainSourceRevisionView, type BrainView, type StackActionRequestView, type StackView, type AttemptSkillsView, type SkillActionView, type SkillsView, type ProductAction, type ProductActionResult, type ProductView, type HandoverAction, type HandoverDiffView, type HandoversView } from '@selarikru/view-protocol';
 
@@ -48,12 +49,9 @@ export interface ProjectionStoreState {
   readonly handover: HandoverPort | null;
   /** The project this store reads. */
   readonly projectId: string;
-  /** What the task agents read: a task's route and context, and the replan path for criteria. Null when the source has no route reads or no context reads. */
-  readonly agentSource: AgentSource | null;
+  /** The owner's commands the source offers (features/owner): the replan path for criteria, accepting a patch, delegation and accepting a plan. Null with no source. */
+  readonly owner: OwnerSource | null;
 }
-
-/** The reads the task agents need from the source. */
-export type AgentSource = Pick<EngineeringDataSource, 'planBriefSample' | 'getTaskRoute' | 'getTaskContext' | 'getTaskContextSize' | 'reviseTaskCriteria' | 'acceptPatchProposal' | 'getTaskFiles' | 'listTaskFiles' | 'getProposalState' | 'delegate' | 'assign' | 'acceptPmPlan' | 'saveAiCheckpoint' | 'listAiCheckpoints' | 'claimAiCheckpointEscalation' | 'claimAiCheckpointSend' | 'deleteAiCheckpoint'>;
 
 /** Reads of the handovers, and the owner's two actions. An action refuses to send while the session is not live, as a command does. */
 export interface HandoverPort {
@@ -215,32 +213,21 @@ export function createProjectionStore(options: { source: EngineeringDataSource |
         },
       } : null,
       projectId,
-      agentSource: source?.getTaskRoute && source.getTaskContext ? {
-        getTaskRoute: source.getTaskRoute.bind(source),
-        getTaskContext: source.getTaskContext.bind(source),
-        ...(source.planBriefSample ? { planBriefSample: source.planBriefSample.bind(source) } : {}),
+      owner: source ? {
         ...(source.reviseTaskCriteria ? { reviseTaskCriteria: source.reviseTaskCriteria.bind(source) } : {}),
         ...(source.getTaskContextSize ? { getTaskContextSize: source.getTaskContextSize.bind(source) } : {}),
-        // H5: the accept path for a checked patch, and the task's base files for the patch agent. An accept refuses to send while the session is not live, as a command does.
+        // H5: the accept path for a checked patch. An accept refuses to send while the session is not live, as a command does.
         ...(source.acceptPatchProposal ? { acceptPatchProposal: async (p: string, proposal: Parameters<NonNullable<EngineeringDataSource['acceptPatchProposal']>>[1], key: string) => {
           if (connectionOf(get()) !== 'live') throw new CommandNotSent();
           return source.acceptPatchProposal!(p, proposal, key);
         } } : {}),
-        // H12: AI step checkpoints. Not gated on a live session: a checkpoint is what keeps a step while the connection is down.
-        ...(source.saveAiCheckpoint ? { saveAiCheckpoint: source.saveAiCheckpoint.bind(source) } : {}),
-        ...(source.listAiCheckpoints ? { listAiCheckpoints: source.listAiCheckpoints.bind(source) } : {}),
-        ...(source.claimAiCheckpointEscalation ? { claimAiCheckpointEscalation: source.claimAiCheckpointEscalation.bind(source) } : {}),
-        ...(source.claimAiCheckpointSend ? { claimAiCheckpointSend: source.claimAiCheckpointSend.bind(source) } : {}),
-        ...(source.deleteAiCheckpoint ? { deleteAiCheckpoint: source.deleteAiCheckpoint.bind(source) } : {}),
-        ...(source.getTaskFiles ? { getTaskFiles: source.getTaskFiles.bind(source) } : {}),
-        ...(source.listTaskFiles ? { listTaskFiles: source.listTaskFiles.bind(source) } : {}),
         ...(source.getProposalState ? { getProposalState: source.getProposalState.bind(source) } : {}),
-        // H11: the PM's delegation, sent only while the session is live, as a command is.
+        // H11: a delegation, sent only while the session is live, as a command is.
         ...(source.delegate ? { delegate: async (p: string, runId: string, request: Parameters<NonNullable<EngineeringDataSource['delegate']>>[2]) => {
           if (connectionOf(get()) !== 'live') throw new CommandNotSent();
           return source.delegate!(p, runId, request);
         } } : {}),
-        // H11 fix round 1: the owner's own assignment (Action items) and accepting a PM plan, sent only while live.
+        // H11 fix round 1: the owner's own assignment (Action items) and accepting a plan, sent only while live.
         ...(source.assign ? { assign: async (p: string, runId: string, request: Parameters<NonNullable<EngineeringDataSource['assign']>>[2]) => {
           if (connectionOf(get()) !== 'live') throw new CommandNotSent();
           return source.assign!(p, runId, request);

@@ -87,26 +87,9 @@ for (const size of SIZES) {
       expect(hashes.size, 'the six worker tab captures differ').toBe(6);
     });
 
-    test('Pipeline with a task\'s Runs on control', async ({ page }) => {
-      await open(page, '#/pipeline');
-      await shot(page, '05-pipeline-runs-on', size, page.getByTestId('runs-on').getByLabel('Runs on'));
-    });
-
-    test('a locked task', async ({ page }) => {
-      await openTask(page, T('e2e'), 'End-to-end checks');
-      await shot(page, '06-locked-task', size, inspector(page).getByTestId('route-lock'));
-    });
-
     test('a task\'s AI actions with no AI provider connected (V1)', async ({ page }) => {
       await openTask(page, T('search'), 'Search index');
       await shot(page, '07-no-provider', size, inspector(page).getByTestId('no-provider'));
-    });
-
-    test('a fallback', async ({ page }) => {
-      await open(page, '#/office');
-      await shot(page, '09-fallback-activity', size, page.getByTestId('activity-fallback'));
-      await openTask(page, T('web'), 'Feedback list UI');
-      await shot(page, '10-fallback-task', size, inspector(page).getByTestId('runs-on-observed'));
     });
 
     test('Evidence and PR', async ({ page }) => {
@@ -114,9 +97,9 @@ for (const size of SIZES) {
       await shot(page, '11-evidence', size, page.getByRole('heading', { level: 1 }));
     });
 
-    test('Settings › Workflow with the run default', async ({ page }) => {
+    test('Settings › Workflow', async ({ page }) => {
       await open(page, '#/settings?section=workflow');
-      await shot(page, '12-settings-workflow', size, page.getByLabel('New tasks run on'));
+      await shot(page, '12-settings-workflow', size, page.getByTestId('auto-delegate'));
     });
 
     test('Benchmark panel', async ({ page }) => {
@@ -136,17 +119,12 @@ for (const size of SIZES) {
       await shot(page, '14-onboarding', size, page.getByRole('heading', { name: 'Set up a project' }));
     });
 
-    // H9: the new office floor with a review at the shared table and a worker on a break in the kopitiam, the AI calls view and the tour.
+    // H9: the new office floor with a review at the shared table and a worker on a break in the kopitiam, and the tour.
     test('office: a review at the shared table, a break in the kopitiam', async ({ page }) => {
       // Kavitha's task is in review (she meets the PM at the table); Daniel has no claimed task (he rests in the kopitiam).
       await open(page, '#/office', { taskPatch: { [T('web')]: { status: 'verifying' } } });
       await expect.poll(() => page.evaluate(() => Boolean((window as unknown as { __selarikruOffice?: { world: unknown } }).__selarikruOffice?.world))).toBe(true);
       await shot(page, '15-office-table-and-kopitiam', size, page.getByTestId('top-bar'));
-    });
-
-    test('AI calls', async ({ page }) => {
-      await open(page, '#/calls');
-      await shot(page, '16-ai-calls', size, page.getByTestId('ai-call-row'));
     });
 
     test('Team fleet, coding workers off', async ({ page }) => {

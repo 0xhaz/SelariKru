@@ -162,12 +162,12 @@ describe('the office world', () => {
 
   it('says what it shows in words, for the canvas label', () => {
     const world = buildOfficeWorld(snapshot(), buildTeam(snapshot(), NOW, NOW), 'Clinic queue');
-    expect(world.summary).toBe('Office for Clinic queue: 3 workers. 1 working, 1 in review, 1 idle. 1 pull request. The team panel lists each worker. Team: Backend 1, Backend 2, Worker. In the kopitiam, with no claimed task: Worker. At the shared table with Project Manager, for a review: Backend 2. No sandbox is running. +1 role without a worker (Frontend): Team settings gives it one. Roof: 0 tasks on this device, 0 in the cloud, 0 fell back.');
+    expect(world.summary).toBe('Office for Clinic queue: 3 workers. 1 working, 1 in review, 1 idle. 1 pull request. The team panel lists each worker. Team: Backend 1, Backend 2, Worker. In the kopitiam, with no claimed task: Worker. At the shared table with Project Manager, for a review: Backend 2. No sandbox is running. +1 role without a worker (Frontend): Team settings gives it one.');
   });
 
   it('says so when there are no workers', () => {
     const s = snapshotOf({});
-    expect(buildOfficeWorld(s, buildTeam(s, NOW, NOW), 'Clinic queue').summary).toBe('Office for Clinic queue: no workers yet. Roof: 0 tasks on this device, 0 in the cloud, 0 fell back.');
+    expect(buildOfficeWorld(s, buildTeam(s, NOW, NOW), 'Clinic queue').summary).toBe('Office for Clinic queue: no workers yet.');
   });
 
   it('a demo fixture drives the office', async () => {
@@ -192,7 +192,6 @@ describe('where each robot\'s AI call runs (H4)', () => {
     expect(w.agents.find((a) => a.id === 'w1')!.ai).toEqual({ place: 'device', state: 'observed' });
     expect(w.summary).toMatch(/last AI call ran on this device/i);
     expect(w.agents.find((a) => a.id === 'w2')!.ai).toBeNull();
-    expect(w.cloudCall).toBe(false);
   });
 
   it('a call that fell back is an observed cloud mark that says so, from the record only (H7)', () => {
@@ -201,26 +200,6 @@ describe('where each robot\'s AI call runs (H4)', () => {
     const w = buildOfficeWorld(f, buildTeam(f, NOW, NOW, {}), 'P');
     expect(w.agents[0]!.ai).toEqual({ place: 'cloud', state: 'observed', fellBack: true });
     expect(w.summary).toMatch(/last AI call ran in the cloud \(fell back from this device\)/i);
-    // A call in flight is a prediction: it never claims a fallback.
-    const inFlight = buildOfficeWorld(f, buildTeam(f, NOW, NOW, {}), 'P', null, [{ taskId: 'a', place: 'device' }]);
-    expect(inFlight.agents[0]!.ai).toEqual({ place: 'device', state: 'expected' });
-  });
-
-  it('a call in flight marks its desk with where it is going, and a cloud call lights the rooftop cloud deck', () => {
-    const w = buildOfficeWorld(s, team, 'P', null, [{ taskId: 'b', place: 'cloud' }]);
-    expect(w.agents.find((a) => a.id === 'w2')!.ai).toEqual({ place: 'cloud', state: 'expected' });
-    expect(w.summary).toMatch(/headed to the cloud \(expected\)/i);
-    expect(w.cloudCall).toBe(true);
-    expect(w.summary).toMatch(/rooftop cloud deck is lit/i);
-    expect(w.summary).not.toMatch(/AI calls in flight: .* in the cloud/i);
-    const device = buildOfficeWorld(s, team, 'P', null, [{ taskId: 'a', place: 'device' }]);
-    expect(device.cloudCall).toBe(false);
-    expect(device.agents.find((a) => a.id === 'w1')!.ai).toEqual({ place: 'device', state: 'expected' });
-    expect(device.summary).toMatch(/expected on this device/i);
-  });
-
-  it('a cloud call for a task no robot holds still lights the rack', () => {
-    expect(buildOfficeWorld(s, team, 'P', null, [{ taskId: 'zzz', place: 'cloud' }]).cloudCall).toBe(true);
   });
 });
 
@@ -275,14 +254,14 @@ describe('the team in the office (H11)', () => {
     expect(w.summary).toMatch(/inactive/);
   });
 
-  it('the Project Manager sits at the PLAN desk, always there, and has no desk of its own; it is busy while the owner\'s PM call runs', () => {
+  it('the Project Manager sits at the PLAN desk, always there, and has no desk of its own', () => {
     const s = snapshotOf({ workers: [worker('w1'), worker('pm1', { leaseHeld: false })] });
     s.settings = [setting('pm1', 'role', 'project_manager'), setting('pm1', 'display_name', 'Puan Rahmah')] as never;
-    const w = buildOfficeWorld(s, buildTeam(s, NOW, NOW, {}), 'P', null, [{ taskId: 'x', place: 'device', stepKind: 'pmAnswer' }]);
+    const w = buildOfficeWorld(s, buildTeam(s, NOW, NOW, {}), 'P');
     expect(w.agents.map((a) => a.id)).toEqual(['w1']);
-    expect(w.pm).toEqual({ id: 'pm1', name: 'Puan Rahmah', busy: true });
+    expect(w.pm).toEqual({ id: 'pm1', name: 'Puan Rahmah' });
     const none = buildOfficeWorld(snapshotOf({}), buildTeam(snapshotOf({}), NOW, NOW, {}), 'P');
-    expect(none.pm).toEqual({ id: null, name: 'Project Manager', busy: false });
+    expect(none.pm).toEqual({ id: null, name: 'Project Manager' });
   });
 
   it('M10: a role of the run with no worker gets a "not started" desk with the role nameplate and no robot; the PM\'s name comes from Settings before any worker holds it', () => {
@@ -296,32 +275,15 @@ describe('the team in the office (H11)', () => {
     expect(w.summary).toContain('+1 role without a worker (Frontend)');
   });
 
-  it('H9: the PM meets the team at the shared table while a review is in progress, or while a plan is drafted; otherwise it is at its desk', () => {
+  it('H9: the PM meets the team at the shared table while a review is in progress; otherwise it is at its desk', () => {
     const review = snapshotOf({ tasks: [task('a', { status: 'verifying' }), task('b')], workers: [worker('w1', { taskId: 'a', activity: 'testing' }), worker('w2', { taskId: 'b' })] });
     expect(buildOfficeWorld(review, buildTeam(review, NOW, NOW, {}), 'P').meeting).toEqual({ pm: true, why: 'review', agentIds: ['w1'] });
     const quiet = snapshotOf({ tasks: [task('b')], workers: [worker('w2', { taskId: 'b' })] });
     expect(buildOfficeWorld(quiet, buildTeam(quiet, NOW, NOW, {}), 'P').meeting).toEqual({ pm: false, why: null, agentIds: [] });
-    const plan = buildOfficeWorld(quiet, buildTeam(quiet, NOW, NOW, {}), 'P', null, [{ taskId: 'b', place: 'cloud', stepKind: 'pmPlan' }]);
-    expect(plan.meeting).toEqual({ pm: true, why: 'plan', agentIds: [] });
-    expect(plan.summary).toContain('At the shared table: Project Manager, drafting a plan.');
-    // A plan step that only waits as a checkpoint is not in progress.
-    expect(buildOfficeWorld(quiet, buildTeam(quiet, NOW, NOW, {}), 'P', null, [{ taskId: 'b', place: 'cloud', stepKind: 'pmPlan', waiting: true }]).meeting?.pm).toBe(false);
   });
 
   it('a delegation is on the worker\'s cue, from the record', () => {
     const s = snapshotOf({ tasks: [task('a', { delegation: { workerId: 'w1', planRevision: 2, actor: 'agent', at: iso(3) } })], workers: [worker('w1', { taskId: 'a' })] });
     expect(buildOfficeWorld(s, buildTeam(s, NOW, NOW, {}), 'P').cues[0]).toMatchObject({ delegatedAt: iso(3), delegatedPlanRevision: 2 });
-  });
-});
-
-describe('H12: a robot waiting on a cloud checkpoint', () => {
-  it('stands at the rooftop CLOUD deck with a waiting mark; offline, the roof says Offline', () => {
-    const s = snapshotOf({ tasks: [task('t1', { title: 'Search index' })], workers: [worker('w1', { taskId: 't1', taskRevision: 1 })] });
-    const world = buildOfficeWorld(s, buildTeam(s, NOW, NOW), 'Clinic queue', null, [{ taskId: 't1', place: 'cloud', stepKind: 'criteria', waiting: true }], '', { offline: true });
-    expect(world.agents.find((a) => a.id === 'w1')!.ai).toEqual({ place: 'cloud', state: 'waiting' });
-    expect(world.cues.find((c) => c.agentId === 'w1')!.cloudCall).toBe(true);
-    expect(world.roof.offline).toBe(true);
-    expect(world.summary).toMatch(/waiting at the cloud deck for the connection/);
-    expect(world.summary).toMatch(/Offline\./);
   });
 });

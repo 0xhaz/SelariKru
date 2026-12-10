@@ -73,7 +73,7 @@ function App({ account }: { account: AccountInfo }) {
   useEffect(() => {
     if (!defaults.projectId && !window.location.hash) window.location.hash = '#/onboarding';
   }, [defaults.projectId]);
-  return <AppShell store={store} mode="live" devNotice={devConfigNotice({ dev: import.meta.env.DEV, configured: firebaseConfigured })} ownerKey={auth.currentUser?.uid ?? 'owner'} projectLabel={defaults.projectId || NO_PROJECT} account={account} assistant={<AssistantPanel adapter={null} api={api} hold={hold} defaults={defaults} recordedMode={recordedMode} />} onboarding={<OnboardingView api={onboardingApi} adapter={null} hold={hold} mode="live" onActivated={activate} signInAgain={signInAgain} />} />;
+  return <AppShell store={store} mode="live" devNotice={devConfigNotice({ dev: import.meta.env.DEV, configured: firebaseConfigured })} projectLabel={defaults.projectId || NO_PROJECT} account={account} assistant={<AssistantPanel adapter={null} api={api} hold={hold} defaults={defaults} recordedMode={recordedMode} />} onboarding={<OnboardingView api={onboardingApi} adapter={null} hold={hold} mode="live" onActivated={activate} signInAgain={signInAgain} />} />;
 }
 
 export default function LiveRoot() {

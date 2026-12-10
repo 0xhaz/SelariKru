@@ -42,8 +42,8 @@ describe('H9: the hosted demo bundle', () => {
     const all = text(await buildWith('hosted', PLACEHOLDER));
     // Demo data and the hosted root are in it.
     expect(all).toContain('healthy-parallel-work');
-    expect(all).toContain('Cloud calls left in this demo');
-    // The demo SDK (features/hybrid/demo-sdk.ts) is not: none of its canned answers.
+    expect(all).toContain('Run SelariKru on your computer');
+    // The demo SDK (removed in V1) is not: none of its canned answers.
     expect(all).not.toContain('Demo brief: the task as written');
     expect(all).not.toContain('demo-proposal.ts');
     // Our App Check debug-token switch is not (the SDK itself only reads the global, which nothing here sets).

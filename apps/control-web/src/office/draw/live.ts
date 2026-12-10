@@ -13,7 +13,6 @@ export { deskDim, sandboxTag } from './kopitiam.ts';
 import { framed, uplinkDish } from './furniture.ts';
 import { VERIFIER, VERIFIER_BLINK, VERIFIER_PAL } from './robots.ts';
 import { dishSpot } from './static.ts';
-import type { OfficeRoof, RoofBox } from '../roof.ts';
 
 /** True on the second half of each period of `rate` per second. */
 const pulseOn = (time: number, rate: number): boolean => ((time * rate) | 0) % 2 === 1;
@@ -214,134 +213,36 @@ export function planBanner(p: Pen, l: OfficeLayout, title: string) {
 }
 
 /**
- * The desk's AI plate (H4, enlarged for video in H7): a chip for this device or a cloud for Gemini in the cloud, with its word (DEVICE or CLOUD).
- * Observed is filled; expected (a call still in flight) is outlined with a "?" beside it, so the two differ without motion, and it flashes when motion
- * is allowed. The office summary and the team cards say the same in words.
+ * The desk's AI plate (H4, enlarged for video in H7): a chip for this device or a cloud for Gemini in the cloud, with its word (DEVICE or CLOUD), filled: where the
+ * task's last recorded call ran. The office summary and the team cards say the same in words.
  */
-export function aiPlate(p: Pen, d: DeskSpot, ox: number, oy: number, ai: NonNullable<OfficeAgent['ai']>, time: number) {
-  const expected = ai.state === 'expected';
-  if (expected && pulseOn(time, 4)) return;
+export function aiPlate(p: Pen, d: DeskSpot, ox: number, oy: number, ai: NonNullable<OfficeAgent['ai']>) {
   const device = ai.place === 'device';
   const word = device ? 'DEVICE' : 'CLOUD';
   const ink = device ? C.device : C.cloudMark;
   const paleInk = device ? C.deviceL : C.cloudMarkL;
   const x = ox + d.x0 * 16 + 52;
   const y = oy + d.y0 * 16 - 15;
-  const w = 22 + textW(word) + (expected ? 6 : 0);
-  framed(p, x - 1, y - 1, w + 2, 14, C.ink, expected ? C.cream : ink, 1);
+  const w = 22 + textW(word);
+  framed(p, x - 1, y - 1, w + 2, 14, C.ink, ink, 1);
   const icon = { x: x + 2, y: y + 2 };
-  p.rect(icon.x, icon.y, 14, 8, expected ? C.white : paleInk);
-  if (expected) for (let dash = 0; dash < 14; dash += 2) { p.rect(icon.x + dash, icon.y, 1, 1, ink); p.rect(icon.x + dash, icon.y + 7, 1, 1, ink); }
+  p.rect(icon.x, icon.y, 14, 8, paleInk);
   if (device) {
-    framed(p, icon.x + 4, icon.y + 1, 6, 6, ink, expected ? C.white : paleInk, 1);
+    framed(p, icon.x + 4, icon.y + 1, 6, 6, ink, paleInk, 1);
     for (const pin of [2, 4]) { p.rect(icon.x + 2, icon.y + pin, 2, 1, ink); p.rect(icon.x + 10, icon.y + pin, 2, 1, ink); }
   } else {
     p.rect(icon.x + 2, icon.y + 4, 10, 3, ink);
     p.rect(icon.x + 3, icon.y + 2, 4, 2, ink);
     p.rect(icon.x + 6, icon.y + 1, 4, 3, ink);
   }
-  text(p, word, x + 18, y + 4, expected ? ink : C.white);
-  if (expected) text(p, '?', x + 19 + textW(word) + 2, y + 4, C.ink);
+  text(p, word, x + 18, y + 4, C.white);
 }
 
-/** How a roof box looks right now: a fresh discard, a fresh answer, a call expected here, or resting. */
-export type RoofLook = 'violation' | 'observed' | 'expected' | 'idle';
-
-/** Which look a box shows: a new discard first, then a new answer, then a call in flight. */
-export function roofLook(box: RoofBox, fresh: { observed: boolean; violation: boolean }): RoofLook {
-  if (fresh.violation && box.violation) return 'violation';
-  if (fresh.observed && box.observed) return 'observed';
-  if (box.expected.length > 0) return 'expected';
-  return 'idle';
-}
-
-/** A small padlock: restricted work, kept on this device. */
-function padlock(p: Pen, x: number, y: number) {
-  p.rect(x + 1, y, 5, 1, C.ink); p.rect(x + 1, y, 1, 4, C.ink); p.rect(x + 5, y, 1, 4, C.ink);
-  framed(p, x, y + 3, 7, 6, C.ink, C.gold, 1);
-  p.rect(x + 3, y + 5, 1, 2, C.ink);
-}
-
-/**
- * The rooftop inference deck (round 4): ON THIS DEVICE · GEMINI NANO on the left and CLOUD · GEMINI on the right, with the uplink dish. Each box shows its
- * count (each task's last call in the run, as the top-bar counter counts), a dashed gold outline while a call is expected there (it pulses when motion
- * is allowed; the dashes and the EXPECTED words carry it without motion), a solid fill and "<task> · RAN HERE" when a conforming answer has just
- * landed, a red flash and DISCARDED for a route violation from that side, and a padlock on the device box while a restricted task's call runs. A
- * conforming fallback draws an arrow from the device box to the cloud box labelled FELL BACK.
- */
-export function roofDeck(p: Pen, l: OfficeLayout, roof: OfficeRoof, fresh: { device: { observed: boolean; violation: boolean }; cloud: { observed: boolean; violation: boolean } }, time: number) {
-  const boxes = [
-    { box: roof.device, rect: l.roofBoxes.device, title: 'ON THIS DEVICE · GEMINI NANO', solid: C.device, pale: C.deviceL },
-    { box: roof.cloud, rect: l.roofBoxes.cloud, title: 'CLOUD · GEMINI', solid: C.cloudMark, pale: C.cloudMarkL },
-  ] as const;
-  for (const { box, rect, title, solid, pale } of boxes) {
-    const x = l.ox + rect.x;
-    const y = l.oy + rect.y;
-    const look = roofLook(box, fresh[box.place]);
-    const fill = look === 'violation' ? (pulseOn(time, 6) ? C.red : C.roofD) : look === 'observed' ? solid : C.deep2;
-    framed(p, x, y, rect.w, rect.h, C.ink, fill, 1);
-    // Title plate.
-    framed(p, x + 3, y + 3, Math.min(rect.w - 6, textW(title) + 6), 9, C.ink, look === 'observed' ? pale : C.deep, 1);
-    text(p, title, x + 6, y + 5, look === 'observed' ? C.ink : C.gold);
-    // Expected: a dashed gold outline (pulsing when motion is allowed).
-    if (box.expected.length > 0) {
-      const on = time === 0 || pulseOn(time, 3);
-      for (let dx = 0; dx < rect.w; dx += 6) { p.rect(x + dx, y - 2, 3, 2, on ? C.gold : C.goldDark); p.rect(x + dx, y + rect.h, 3, 2, on ? C.gold : C.goldDark); }
-      for (let dy = 0; dy < rect.h; dy += 6) { p.rect(x - 2, y + dy, 2, 3, on ? C.gold : C.goldDark); p.rect(x + rect.w, y + dy, 2, 3, on ? C.gold : C.goldDark); }
-      text(p, fit(`EXPECTED: ${box.expected.join(', ')}`, rect.w - 10), x + 5, y + 16, C.gold);
-    }
-    // What last ran here, or what was discarded.
-    if (look === 'violation' && box.violation) tag(p, fit(`DISCARDED: ${box.violation.task.toUpperCase()}`, rect.w - 12), x + rect.w / 2, y + rect.h - 22, C.ink, C.red);
-    else if (box.violation) text(p, fit(`DISCARDED: ${box.violation.task.toUpperCase()}`, rect.w - 10), x + 5, y + rect.h - 22, C.red);
-    else if (box.observed && look !== 'observed') text(p, fit(`LAST: ${box.observed.task.toUpperCase()}`, rect.w - 70), x + 5, y + rect.h - 22, C.metalL);
-    if (look === 'observed' && box.observed) tag(p, fit(`${box.observed.task.toUpperCase()} · RAN HERE`, rect.w - 12), x + rect.w / 2, y + rect.h - 30, C.ink, C.white);
-    // The count.
-    const count = `${box.count} TASK${box.count === 1 ? '' : 'S'}`;
-    framed(p, x + 3, y + rect.h - 12, textW(count) + 6, 9, C.ink, C.cream, 1);
-    text(p, count, x + 6, y + rect.h - 10, C.ink);
-    if (box.place === 'device' && box.locked) padlock(p, x + rect.w - 12, y + 3);
-  }
-  // H12: steps waiting for the connection, in the cloud box, and an Offline badge on the roof.
-  const cloudRect = l.roofBoxes.cloud;
-  if (roof.cloud.waiting.length > 0) text(p, fit(`WAITING: ${roof.cloud.waiting.join(', ')}`, cloudRect.w - 10), l.ox + cloudRect.x + 5, l.oy + cloudRect.y + 25, C.gold);
-  if (roof.offline) tag(p, 'OFFLINE', l.ox + cloudRect.x + cloudRect.w - 26, l.oy + cloudRect.y - 6, C.ink, C.red);
-  // The uplink dish, in the cloud box; it lights and beams while a cloud call is in flight.
+/** The uplink dish on the roof, unlit: scenery. V1: no AI call runs in the browser, so nothing lights it. */
+export function uplink(p: Pen, l: OfficeLayout) {
   const d = dishSpot(l);
   uplinkDish(p, l.ox + d.x, l.oy + d.y);
-  const tipX = l.ox + d.x + 17;
-  const tipY = l.oy + d.y + 1;
-  const lit = roof.cloud.expected.length > 0;
-  framed(p, tipX - 1, tipY - 1, 3, 3, C.ink, lit ? C.gold : C.metalDD, 1);
-  if (lit) {
-    const ring = time === 0 ? 3 : ((time * 6) | 0) % 4;
-    for (let k = 0; k < 4; k++) {
-      const r = 4 + k * 4;
-      const strength = k === ring ? 1 : 0.45;
-      p.rect(tipX + r, tipY - r, 3, 1, C.gold, strength);
-      p.rect(tipX + r + 2, tipY - r + 1, 1, 2, C.gold, strength);
-    }
-  }
-  // A conforming fallback: an arrow from the device box to the cloud box.
-  if (roof.fellBack) {
-    const dev = l.roofBoxes.device;
-    const cloud = l.roofBoxes.cloud;
-    const ay = l.oy + dev.y + dev.h / 2;
-    const ax0 = l.ox + dev.x + dev.w - 30;
-    const ax1 = l.ox + cloud.x + 18;
-    p.rect(ax0, ay - 1, ax1 - ax0, 3, C.ink);
-    p.rect(ax0, ay, ax1 - ax0, 1, C.gold);
-    for (let k = 0; k < 4; k++) p.rect(ax1 - k, ay - k, 1, k * 2 + 1, C.gold);
-    if (time > 0) p.rect(ax0 + ((time * 40) % (ax1 - ax0)), ay - 1, 3, 3, C.white);
-    tag(p, fit(`FELL BACK: ${roof.fellBack.task.toUpperCase()}`, 120), (ax0 + ax1) / 2, ay - 12, C.ink, C.gold);
-  }
-}
-
-/** A device call in flight: a soft green glow round the worker's desk screen, so a call that stays on the device is seen too. */
-export function deviceGlow(p: Pen, d: DeskSpot, ox: number, oy: number, time: number) {
-  const sx = ox + (d.x0 + 2) * 16 + 15;
-  const sy = oy + d.y0 * 16 + 12;
-  const strength = time > 0 ? 0.35 + 0.25 * Math.sin(time * 5) : 0.5;
-  for (const [x, y, w, h] of [[sx - 4, sy - 4, 26, 2], [sx - 4, sy + 13, 26, 2], [sx - 4, sy - 4, 2, 19], [sx + 20, sy - 4, 2, 19]] as const) p.rect(x, y, w, h, C.leafL, strength);
+  framed(p, l.ox + d.x + 16, l.oy + d.y, 3, 3, C.ink, C.metalDD, 1);
 }
 
 /** The small tiffin a robot carries over its head on the way to the lane (H7 fix: only after its attempt really published a change). */
@@ -351,14 +252,6 @@ export function carriedTiffin(p: Pen, cx: number, top: number) {
   p.rect(x + 2, y - 1, 3, 1, C.ink);
   p.rect(x, y, 7, 7, C.ink);
   [C.teal, C.terracotta, C.gold].forEach((tier, k) => p.rect(x + 1, y + 1 + k * 2, 5, 1, tier));
-}
-
-/** The Project Manager's talk bubble: a cream board with three dots (H11). */
-export function pmBubble(p: Pen, cx: number, top: number, time: number) {
-  const x = Math.round(cx) - 7;
-  framed(p, x, top, 15, 9, C.ink, C.cream, 1);
-  for (let k = 0; k < 3; k++) p.rect(x + 4 + k * 3, top + 4 - (time > 0 && ((time * 4) | 0) % 3 === k ? 1 : 0), 2, 1, C.tealDark);
-  p.rect(x + 6, top + 9, 2, 2, C.ink);
 }
 
 /** The Project Manager's name tag, gold on deep green. */

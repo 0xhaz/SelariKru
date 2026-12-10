@@ -3,7 +3,6 @@ import { verifiedState } from '../features/evidence/model.ts';
 import { currentRun } from '../features/settings/model.ts';
 import type { TeamModel, TeamRow } from '../features/team/model.ts';
 import { workerAccents, stateStyle, type RobotState } from '../theme/tokens.ts';
-import { roofState, type OfficeRoof } from './roof.ts';
 import { PROJECT_MANAGER_ROLE, roleLabel } from '@selarikru/domain';
 
 /**
@@ -26,21 +25,11 @@ export interface OfficeAgent {
   readonly label: string;
   readonly taskTitle: string | null;
   /**
-   * The desk's mark. `expected`: a call is in flight and this is where its route sends it first, a prediction until its record lands. `observed`: where the task's
-   * last call ran, as reported. Null: no call yet, the last one was blocked, or its source was not shown. `fellBack` (observed only, from the record's
-   * server-derived flag): the call ran on the other side from where its route sent it first.
+   * The desk's mark: where the task's last recorded AI call ran, as reported. Null: no call yet, the last one was blocked, or its source was not shown. `fellBack`
+   * (from the record's server-derived flag): the call ran on the other side from where its route sent it first. V1: no call runs in the browser, so no mark is
+   * ever a call in flight.
    */
-  readonly ai: { readonly place: 'device' | 'cloud'; readonly state: 'expected' | 'observed' | 'waiting'; readonly fellBack?: true } | null;
-}
-
-/** A task's AI call in flight in this browser, and where it is meant to run first. */
-export interface OfficeCall {
-  readonly taskId: string;
-  readonly place: 'device' | 'cloud' | null;
-  /** The step, when known: a Project Manager step makes the PM robot talk while it runs (H11). */
-  readonly stepKind?: string;
-  /** H12: not in flight: a checkpoint waiting to be sent to the cloud. Its robot waits at the CLOUD deck, marked waiting. */
-  readonly waiting?: true;
+  readonly ai: { readonly place: 'device' | 'cloud'; readonly state: 'observed'; readonly fellBack?: true } | null;
 }
 
 /** A sticky note on the plan wall. Columns: 0 to do, 1 doing, 2 verifying, 3 done. */
@@ -51,10 +40,7 @@ export interface OfficeNote {
   readonly ownerId: string | null;
 }
 
-/**
- * What the office's errands and effects are read from (H7 fix): per worker, the facts whose changes are real events (office/events.ts). Never a
- * prediction, except `cloudCall`, which is a call this browser has in flight and is shown as one.
- */
+/** What the office's errands and effects are read from (H7 fix): per worker, the facts whose changes are real events (office/events.ts). Never a prediction. */
 export interface OfficeCue {
   readonly agentId: string;
   readonly taskId: string | null;
@@ -66,10 +52,6 @@ export interface OfficeCue {
   /** The task's last route record, and whether it was a conforming fallback to the cloud. */
   readonly recordId: string | null;
   readonly fellBackToCloud: boolean;
-  /** A cloud AI call for its task is in flight in this browser. */
-  readonly cloudCall: boolean;
-  /** A device AI call for its task is in flight in this browser (round 4). */
-  readonly deviceCall: boolean;
   readonly needsYou: boolean;
   /** H11: when the task it holds was last delegated, and under which accepted plan revision. */
   readonly delegatedAt?: string | null;
@@ -133,8 +115,6 @@ export interface OfficeWorld {
   readonly parcels: readonly OfficeParcel[];
   /** True while any task is verifying: the gate scans. */
   readonly verifying: boolean;
-  /** True while a cloud AI call is in flight: the rooftop cloud deck (its uplink and CLOUD sign) is lit. */
-  readonly cloudCall: boolean;
   /** The canvas's text equivalent. */
   readonly summary: string;
   /** Per worker, what errands are read from. */
@@ -146,17 +126,15 @@ export interface OfficeWorld {
    * (replaced or otherwise no longer live), or `pending`. Only a change to failed or rejected raises CHANGES.
    */
   readonly verdicts: readonly OfficeVerdict[];
-  /** The rooftop inference deck (round 4): its two boxes' state, from records and calls in flight. */
-  readonly roof: OfficeRoof;
   /** H11: each task's delegation as recorded (worker, accepted plan revision, when). */
   readonly delegations?: readonly { readonly taskId: string; readonly workerId: string; readonly planRevision: number; readonly at: string }[];
-  /** H11: the Project Manager at the PLAN desk, always there: the worker with role project_manager if there is one. Busy while a PM call runs. */
-  readonly pm: { readonly id: string | null; readonly name: string; readonly busy: boolean };
+  /** H11: the Project Manager at the PLAN desk, always there: the worker with role project_manager if there is one. */
+  readonly pm: { readonly id: string | null; readonly name: string };
   /**
-   * H9: the shared table. The PM meets the team there while a review is in progress (a worker whose task is verifying) or while a plan is drafted (a PM plan
-   * or delegation call in flight). `agentIds`: the reviewing workers who join it. From the snapshot and the calls in flight only.
+   * H9: the shared table. The PM meets the team there while a review is in progress (a worker whose task is verifying). `agentIds`: the reviewing workers who
+   * join it. From the snapshot only.
    */
-  readonly meeting?: { readonly pm: boolean; readonly why: 'review' | 'plan' | null; readonly agentIds: readonly string[] };
+  readonly meeting?: { readonly pm: boolean; readonly why: 'review' | null; readonly agentIds: readonly string[] };
   /** Which projection this world belongs to (the project and the data source session). A world from another epoch is never compared with this one. */
   readonly epoch: string;
 }
@@ -207,18 +185,16 @@ const ORDER: readonly RobotState[] = ['needs_input', 'working', 'in_review', 've
 
 const roleName = (role: string | null): string => (role ? role.charAt(0).toUpperCase() + role.slice(1) : 'Worker');
 
-export function buildOfficeWorld(snapshot: ProjectViewSnapshot, team: TeamModel, projectName: string, planRunId: string | null = null, calls: readonly OfficeCall[] = [], epoch = '', opts: { readonly offline?: boolean } = {}): OfficeWorld {
+export function buildOfficeWorld(snapshot: ProjectViewSnapshot, team: TeamModel, projectName: string, planRunId: string | null = null, epoch = ''): OfficeWorld {
   // Colours follow the worker's id, not its place in the attention order, so a robot keeps its colour as the order changes.
   const ids = Object.keys(snapshot.workers).sort();
   const colorOf = (id: string): string => workerAccents[Math.max(0, ids.indexOf(id)) % workerAccents.length]!;
   const seen = new Map<string, number>();
   const roles = new Map<string, number>();
   for (const r of team.rows) roles.set(roleName(r.role), (roles.get(roleName(r.role)) ?? 0) + 1);
-  // A call in flight wins; otherwise the task's last reported source. Unknown is no mark: it is never shown as either side.
+  // The task's last reported source. Unknown is no mark: it is never shown as either side.
   const aiMark = (taskId: string | null): OfficeAgent['ai'] => {
     if (taskId === null) return null;
-    const live = calls.find((c) => c.taskId === taskId && c.place !== null);
-    if (live) return { place: live.place!, state: live.waiting === true ? 'waiting' : 'expected' };
     const last = snapshot.tasks[taskId]?.route?.lastObserved;
     if (!last || last.status === 'blocked' || last.status === 'error') return null;
     const place = last.observedSource === 'ON_DEVICE' ? 'device' : last.observedSource === 'IN_CLOUD' ? 'cloud' : null;
@@ -245,7 +221,7 @@ export function buildOfficeWorld(snapshot: ProjectViewSnapshot, team: TeamModel,
   const notStarted = planRoles.filter((r) => !held.has(r)).map((r): OfficeAgent => ({ id: `role:${r}`, name: roleLabel(r), roleLabel: roleLabel(r), active: false, notStarted: true, color: '#8a7a6a', state: 'unknown', label: 'Not started', taskTitle: null, ai: null }));
   // The PM's name: its worker's, else the one the owner gave in Settings › Workflow (before any worker holds the role), else "Project Manager".
   const savedPmName = runNow ? snapshot.settings.find((x) => x.scope === 'run' && x.key === runNow.runId && x.field === 'pm_display_name')?.desired : undefined;
-  const pm = { id: pmRow?.workerId ?? null, name: pmRow?.name ?? (typeof savedPmName === 'string' && savedPmName.trim() ? savedPmName.trim() : 'Project Manager'), busy: calls.some((c) => typeof c.stepKind === 'string' && c.stepKind.startsWith('pm')) };
+  const pm = { id: pmRow?.workerId ?? null, name: pmRow?.name ?? (typeof savedPmName === 'string' && savedPmName.trim() ? savedPmName.trim() : 'Project Manager') };
 
   const chosen = planRunId !== null ? snapshot.runs[planRunId] ?? null : null;
   const run = chosen ?? currentRun(snapshot);
@@ -293,25 +269,18 @@ export function buildOfficeWorld(snapshot: ProjectViewSnapshot, team: TeamModel,
   }
   // H9: where each worker is, in words: the kopitiam (no claimed task), the shared table (a review, or a plan with the PM), and the sandboxes on the desks.
   const reviewers = agents.filter((a) => a.active !== false && a.state === 'in_review');
-  const planning = calls.some((c) => c.waiting !== true && (c.stepKind === 'pmPlan' || c.stepKind === 'pmDelegate'));
-  const meeting: OfficeWorld['meeting'] = { pm: reviewers.length > 0 || planning, why: planning ? 'plan' : reviewers.length > 0 ? 'review' : null, agentIds: reviewers.map((a) => a.id) };
+  const meeting: OfficeWorld['meeting'] = { pm: reviewers.length > 0, why: reviewers.length > 0 ? 'review' : null, agentIds: reviewers.map((a) => a.id) };
   if (agents.length > 0) {
     const resting = agents.filter((a) => a.active !== false && a.state === 'idle');
     if (resting.length > 0) summary += ` In the kopitiam, with no claimed task: ${resting.map(labelOf).join(', ')}.`;
-    if (meeting.pm) summary += reviewers.length > 0 ? ` At the shared table with ${pm.name}, for a review: ${reviewers.map(labelOf).join(', ')}.` : ` At the shared table: ${pm.name}, drafting a plan.`;
+    if (meeting.pm) summary += ` At the shared table with ${pm.name}, for a review: ${reviewers.map(labelOf).join(', ')}.`;
     const sandboxes = racks.filter((r) => r.running).map((r) => r.name);
     summary += sandboxes.length > 0 ? ` Sandbox running at the desk of: ${sandboxes.join(', ')}.` : ' No sandbox is running.';
-  } else if (planning) summary += ` At the shared table: ${pm.name}, drafting a plan.`;
+  }
   if (notStarted.length > 0) summary += ` +${notStarted.length} role${notStarted.length === 1 ? '' : 's'} without a worker (${notStarted.map((a) => a.name).join(', ')}): Team settings gives ${notStarted.length === 1 ? 'it one' : 'each one'}.`;
-  const cloudCall = calls.some((c) => c.place === 'cloud');
-  // The desk marks in words: a call in flight is where its route sends it, expected until its record says where it ran.
-  const marks = agents.flatMap((a) => (a.ai === null ? [] : [a.ai.state === 'waiting' ? `${labelOf(a)} waiting at the cloud deck for the connection` : a.ai.state === 'expected'
-    ? `${labelOf(a)} ${a.ai.place === 'cloud' ? 'headed to the cloud (expected)' : 'expected on this device'}`
-    : `${labelOf(a)} last AI call ran ${a.ai.place === 'cloud' ? 'in the cloud' : 'on this device'}${a.ai.fellBack ? (a.ai.place === 'cloud' ? ' (fell back from this device)' : ' (fell back from the cloud)') : ''}`]));
+  // The desk marks in words: where each task's last recorded AI call ran.
+  const marks = agents.flatMap((a) => (a.ai === null ? [] : [`${labelOf(a)} last AI call ran ${a.ai.place === 'cloud' ? 'in the cloud' : 'on this device'}${a.ai.fellBack ? (a.ai.place === 'cloud' ? ' (fell back from this device)' : ' (fell back from the cloud)') : ''}`]));
   if (marks.length > 0) summary += ` Desk marks: ${marks.join('; ')}.`;
-  if (cloudCall) summary += ' The rooftop cloud deck is lit: a call is headed to the cloud.';
-  const roof = roofState(snapshot, run?.runId ?? null, calls, opts);
-  summary += ` ${roof.summary}`;
   const cues = team.rows.map((r): OfficeCue => {
     const taskId = r.task?.taskId ?? null;
     const t = taskId ? snapshot.tasks[taskId] : undefined;
@@ -322,8 +291,6 @@ export function buildOfficeWorld(snapshot: ProjectViewSnapshot, team: TeamModel,
       agentId: r.workerId, taskId, taskRevision: t?.revision ?? null, runId: t?.runId ?? null, attemptId,
       attemptRunning: attempt !== undefined && attempt.endedAt === null, attemptOutcome: attempt?.endedAt ? attempt.outcome : null,
       recordId: last?.recordId ?? null, fellBackToCloud: last !== null && last.fellBack === true && last.conformance === 'conforms' && last.status === 'ok' && last.observedSource === 'IN_CLOUD',
-      cloudCall: taskId !== null && calls.some((c) => c.taskId === taskId && c.place === 'cloud'),
-      deviceCall: taskId !== null && calls.some((c) => c.taskId === taskId && c.place === 'device'),
       needsYou: agents.find((a) => a.id === r.workerId)?.state === 'needs_input',
       delegatedAt: t?.delegation?.at ?? null, delegatedPlanRevision: t?.delegation?.planRevision ?? null,
     };
@@ -339,5 +306,5 @@ export function buildOfficeWorld(snapshot: ProjectViewSnapshot, team: TeamModel,
       : failed ? 'failed' : verifiedState(r, r.evidence).established ? 'passed' : 'pending';
     return [{ id: `${r.runId}:${candidate.sha}`, label: candidate.sha.slice(0, 4).toUpperCase(), outcome }];
   });
-  return { projectName, agents: [...agents, ...notStarted], planRunId: run?.runId ?? null, planRevision: run?.planRevision ?? null, banner, runs, notes, leadLabel: 'PLAN', racks, meeting, running: racks.filter((r) => r.running).length, prs, parcels, verifying, cloudCall, summary, cues, resolvedApprovals, verdicts, roof, pm, delegations: Object.values(snapshot.tasks).flatMap((t) => (t.delegation ? [{ taskId: t.taskId, workerId: t.delegation.workerId, planRevision: t.delegation.planRevision, at: t.delegation.at }] : [])), epoch: epoch || snapshot.meta.projectId };
+  return { projectName, agents: [...agents, ...notStarted], planRunId: run?.runId ?? null, planRevision: run?.planRevision ?? null, banner, runs, notes, leadLabel: 'PLAN', racks, meeting, running: racks.filter((r) => r.running).length, prs, parcels, verifying, summary, cues, resolvedApprovals, verdicts, pm, delegations: Object.values(snapshot.tasks).flatMap((t) => (t.delegation ? [{ taskId: t.taskId, workerId: t.delegation.workerId, planRevision: t.delegation.planRevision, at: t.delegation.at }] : [])), epoch: epoch || snapshot.meta.projectId };
 }

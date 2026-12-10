@@ -4,7 +4,6 @@ import { validateProposal, type ProposalValidation } from '@selarikru/domain';
 import { demoProposal } from './demo.ts';
 import { briefById } from './fixtures.ts';
 import { HandoffPanel } from './HandoffPanel.tsx';
-import { InferenceIndicator } from './InferenceIndicator.tsx';
 import { ModelCard } from './ModelCard.tsx';
 import { OutputView } from './OutputView.tsx';
 import { buildPolicy } from './policy.ts';
@@ -190,7 +189,6 @@ export function AssistantPanel({ adapter, api, hold, defaults, recordedMode }: A
           {adapter ? <ModelCard onDownload={() => void onDownload()} /> : null}
         </div>
         <div className="space-y-4">
-          <InferenceIndicator semantic={semantic?.status ?? null} />
           <OutputView result={result} semantic={semantic} onDiscard={discard} />
           {result ? <HandoffPanel key={result.requestId + result.briefId + String(result.demo)} result={result} semantic={semantic} api={api} /> : null}
         </div>

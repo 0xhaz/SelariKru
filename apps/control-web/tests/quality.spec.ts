@@ -383,34 +383,31 @@ const measured = (page: Page, selector: string) => page.evaluate((sel) => {
   });
 }
 
-/** H4: the "Runs on" control and the task's AI actions (V1: no AI provider connected), by keyboard, as painted, and at 390 px. */
-test.describe('where AI runs (H4)', () => {
-  const hybrid = async (page: Page, hash: string): Promise<void> => {
+/** The task's AI actions (V1: no AI provider connected; T1.2b: the "Runs on" control is gone), by keyboard, as painted, and at 390 px. */
+test.describe('a task\'s AI actions with no provider', () => {
+  const spied = async (page: Page, hash: string): Promise<void> => {
     await page.addInitScript(() => { (window as unknown as { __scenario: unknown }).__scenario = { spiedFixture: 'feature-delivery' }; });
     await page.goto(`/tests/harness/index.html${hash}`);
   };
 
-  test('by keyboard alone: open a task, reach its route select and the Settings › Providers link; every stop shows its focus', async ({ page }) => {
+  test('by keyboard alone: open a task and reach the Settings › Providers link; every stop shows its focus', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await hybrid(page, '#/pipeline');
+    await spied(page, '#/pipeline');
     await press(page, page.locator('[data-testid="pipeline-row"][data-task-id="feature-delivery.search"]').getByRole('button', { name: 'Search index' }));
     const inspector = page.getByTestId('task-inspector');
     await expect(inspector).toBeVisible();
     // V1: no AI provider is connected, so no agent runs and nothing is accepted from one (that returns in V2).
     await expect(inspector.getByTestId('no-provider')).toBeVisible();
-    // The route select takes focus with a visible ring.
-    await tabTo(page, inspector.getByTestId('runs-on').getByRole('combobox'));
-    await expectVisibleFocus(page);
     await tabTo(page, inspector.getByTestId('no-provider').getByRole('link', { name: 'Settings › Providers' }));
     await expectVisibleFocus(page);
   });
 
-  test('contrast as painted: Pipeline rows, the inspector, the locked task, and the drawer\'s Task tab', async ({ page }) => {
-    // Four full-page contrast passes: as long as the other contrast tests allow.
+  test('contrast as painted: Pipeline rows, the inspector, and the drawer\'s Task tab', async ({ page }) => {
+    // Three full-page contrast passes: as long as the other contrast tests allow.
     test.setTimeout(90_000);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await hybrid(page, '#/pipeline');
-    await expect(page.getByTestId('runs-on').first()).toBeVisible();
+    await spied(page, '#/pipeline');
+    await expect(page.getByTestId('pipeline-row').first()).toBeVisible();
     expect((await contrastFailures(page)).violations, 'pipeline rows').toEqual([]);
     await page.locator('[data-testid="pipeline-row"][data-task-id="feature-delivery.search"]').getByRole('button', { name: 'Search index' }).click();
     // V1: no AI provider is connected, so the inspector says so in place of the AI actions and their results.
@@ -418,20 +415,15 @@ test.describe('where AI runs (H4)', () => {
     expect((await contrastFailures(page)).violations, 'inspector').toEqual([]);
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('task-inspector')).toHaveCount(0);
-    await page.locator('[data-testid="pipeline-row"][data-task-id="feature-delivery.e2e"]').getByRole('button', { name: 'End-to-end checks' }).click();
-    await expect(page.getByTestId('task-inspector').getByTestId('route-lock')).toBeVisible();
-    expect((await contrastFailures(page)).violations, 'locked task').toEqual([]);
-    await page.keyboard.press('Escape');
-    await expect(page.getByTestId('task-inspector')).toHaveCount(0);
     await page.locator('[data-testid="team-panel-row"][data-panel-worker="runner_local_2"]').click();
-    await expect(page.getByTestId('worker-drawer').getByTestId('runs-on')).toBeVisible();
+    await expect(page.getByTestId('worker-drawer').getByTestId('no-provider')).toBeVisible();
     expect((await contrastFailures(page)).violations, 'drawer Task tab').toEqual([]);
   });
 
   test('at 390 px: the Pipeline cards and the inspector fit, with no sideways scroll, and pass axe', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await hybrid(page, '#/pipeline');
-    await expect(page.getByTestId('runs-on').first()).toBeVisible();
+    await spied(page, '#/pipeline');
+    await expect(page.getByTestId('pipeline-row').first()).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     await page.locator('[data-testid="pipeline-row"][data-task-id="feature-delivery.search"]').getByRole('button', { name: 'Search index' }).click();
     const inspector = page.getByTestId('task-inspector');

@@ -76,11 +76,6 @@ export class ErrandQueue {
     this.arrivedAt = null;
   }
 
-  /** Follows the world: a held roof step whose call is no longer in flight is released (round 3), so no robot is left on the roof. */
-  follow(world: { readonly cloudCall: boolean; readonly deviceCall?: boolean }): void {
-    if (!world.cloudCall && !world.deviceCall && this.errands.some((e) => e.some((s) => s.hold === 'call'))) this.release('call');
-  }
-
   /** A worker that needs you stops its walks and goes back to its desk. A held roof visit is dropped too: the call ended or will be released. */
   needsYou(): void {
     this.errands = [[{ to: 'seat' }]];

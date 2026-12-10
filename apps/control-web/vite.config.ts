@@ -5,15 +5,8 @@ import { defineConfig, loadEnv } from 'vite';
 import { cspMeta } from './src/build/csp.ts';
 import { hostedEnvGuard } from './src/build/hosted.ts';
 
-// The test harness page (tests/harness) is served by the dev server only. It is not a build input,
-// so fakes never reach the production bundle. bench.html is the benchmark bench page (Track A): it is a build input
-// only when VITE_BENCH_PAGE=1, for the owner's benchmark deploy, and never in a default production build.
-export function benchBuildInput(env: Readonly<Record<string, string | undefined>>): Record<string, string> {
-  return {
-    main: fileURLToPath(new URL('./index.html', import.meta.url)),
-    ...(env['VITE_BENCH_PAGE'] === '1' ? { bench: fileURLToPath(new URL('./bench.html', import.meta.url)) } : {}),
-  };
-}
+// The test harness page (tests/harness) is served by the dev server only. It is not a build input, so fakes never reach the production bundle. The one input is
+// index.html.
 
 /**
  * H9: `vite build --mode hosted` (pnpm build:hosted) is the hosted demo: demo data with real Firebase AI Logic calls, into dist-hosted/. The flag is a build-time
@@ -27,6 +20,6 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), tailwindcss(), cspMeta(), hostedEnvGuard(env, { hosted })],
     define: { 'import.meta.env.VITE_HOSTED_DEMO': JSON.stringify(hosted ? '1' : '') },
     server: { host: '127.0.0.1', port: 5173, strictPort: true },
-    build: { outDir: hosted ? 'dist-hosted' : 'dist', rollupOptions: { input: hosted ? benchBuildInput({}) : benchBuildInput(process.env) } },
+    build: { outDir: hosted ? 'dist-hosted' : 'dist', rollupOptions: { input: { main: fileURLToPath(new URL('./index.html', import.meta.url)) } } },
   };
 });

@@ -157,20 +157,6 @@ export class OfficeScene {
 
   // ------------------------------------------------------------ sync
 
-  /** Until when each roof box shows its newest answer or discard (round 4). Under reduced motion it stays until the next world, since nothing is timed. */
-  private freshUntil = { device: { observed: -1, violation: -1 }, cloud: { observed: -1, violation: -1 } };
-
-  private roofFresh(): { device: { observed: boolean; violation: boolean }; cloud: { observed: boolean; violation: boolean } } {
-    const now = this.t;
-    const f = (u: { observed: number; violation: number }) => ({ observed: u.observed >= now, violation: u.violation >= now });
-    return { device: f(this.freshUntil.device), cloud: f(this.freshUntil.cloud) };
-  }
-
-  /** How a roof box looks right now (development test hook). */
-  roofLook(place: 'device' | 'cloud'): live.RoofLook {
-    return this.world ? live.roofLook(this.world.roof[place], this.roofFresh()[place]) : 'idle';
-  }
-
   /** The last events read from the world, newest last (development test hook). */
   readonly recentEvents: OfficeEvent[] = [];
 
@@ -186,16 +172,6 @@ export class OfficeScene {
     const key = layoutKey(input);
     const first = this.layout === null;
     const newEpoch = before !== null && before.epoch !== world.epoch;
-    // A new answer or discard on a roof box shows for a moment: only a record id that changed within this epoch, never the first world's.
-    if (before && !newEpoch) {
-      const hold = this.reducedMotion ? Number.POSITIVE_INFINITY : this.t + 2.5;
-      for (const place of ['device', 'cloud'] as const) {
-        const was = before.roof[place];
-        const now = world.roof[place];
-        if (now.observed && now.observed.recordId !== was.observed?.recordId) this.freshUntil[place].observed = hold;
-        if (now.violation && now.violation.recordId !== was.violation?.recordId) this.freshUntil[place].violation = hold;
-      }
-    } else this.freshUntil = { device: { observed: -1, violation: -1 }, cloud: { observed: -1, violation: -1 } };
     if (!this.layout || this.layout.key !== key) {
       const l = generateLayout(input);
       this.layout = l;
@@ -273,8 +249,6 @@ export class OfficeScene {
       this.dispatch(officeEvents(before, world), l);
       this.planPm(before, world, l);
     }
-    // A held roof visit ends when the world has no cloud call for that worker, whatever the events said.
-    for (const c of world.cues) this.bots.get(c.agentId)?.queue.follow(c);
     if (this.reducedMotion) {
       for (const p of this.parcels) {
         const c = this.stages.get(p.id)!;
@@ -340,7 +314,6 @@ export class OfficeScene {
       for (const id of who) {
         const bot = this.bots.get(id);
         if (!bot) continue;
-        if (e.kind === 'cloudCallEnded' || e.kind === 'deviceCallEnded') { bot.queue.release('call'); continue; }
         if (e.kind === 'needsYou') { bot.queue.needsYou(); bot.errand = null; }
         // A worker that needs you stays at its desk: only a gesture where it stands, no walk.
         const steps = errandFor(e);
@@ -524,10 +497,9 @@ export class OfficeScene {
     for (const d of l.desks) live.deskLanterns(p, d, l.ox, l.oy, this.stateOf(d.agentId), t);
     for (const d of l.desks) {
       const ai = world.agents.find((a) => a.id === d.agentId)?.ai ?? null;
-      if (ai) live.aiPlate(p, d, l.ox, l.oy, ai, this.reducedMotion ? 0 : t);
-      if (ai?.state === 'expected' && ai.place === 'device') live.deviceGlow(p, d, l.ox, l.oy, this.reducedMotion ? 0 : t);
+      if (ai) live.aiPlate(p, d, l.ox, l.oy, ai);
     }
-    live.roofDeck(p, l, world.roof, this.roofFresh(), this.reducedMotion ? 0 : t);
+    live.uplink(p, l);
     live.deliveryLane(p, l, t);
     for (const parcel of this.parcels) {
       if (parcel.mode === 'gone') continue;
@@ -539,17 +511,16 @@ export class OfficeScene {
 
     const bots = [...this.bots.values()];
     for (const bot of bots) bot.render(t, this.stateOf(bot.config.id));
-    // H11: the Project Manager, always in the office; it types while the owner's PM call runs. P1: it walks among the crew, so it is drawn in their order.
+    // H11: the Project Manager, always in the office. P1: it walks among the crew, so it is drawn in their order.
     const pm = this.pm;
-    if (pm) pm.render(t, world.pm.busy ? 'working' : 'idle');
+    if (pm) pm.render(t, 'idle');
     const crowd = pm ? [...bots, pm] : bots;
     for (const bot of crowd) footShadow(p, bot);
     for (const bot of [...crowd].sort((a, b) => a.y - b.y)) g.drawImage(bot.sprite, bot.spriteX, bot.spriteY);
     if (pm) {
       const emote = pm.emote !== null && pm.emote.until > this.t;
       if (emote) drawEmote(p, pm, 'idle', t, this.t);
-      else if (world.pm.busy) live.pmBubble(p, pm.x, pm.headY - 13, this.reducedMotion ? 0 : t);
-      const talking = emote || world.pm.busy;
+      const talking = emote;
       if (this.reducedMotion || talking || pm.path.length > 0 || this.hover?.agentId === 'pm') live.pmTag(p, world.pm.name, Math.round(pm.x), pm.headY - (talking ? 22 : 9));
     }
     for (const bot of bots) {
@@ -564,16 +535,6 @@ export class OfficeScene {
     for (const bot of bots) if (this.reducedMotion || bot.path.length || this.hover?.agentId === bot.config.id) drawNameTag(p, bot);
     this.effects.draw(p, (id) => { const b = this.bots.get(id); return b ? { x: b.x, y: b.headY + 10 } : null; });
     if (this.hover) cornerMarks(p, this.hover.rect, this.reducedMotion ? 0.5 : t);
-  }
-
-  /** H9: where a rooftop box is on screen, in CSS pixels (the canvas fills the viewport), for the tour's highlight. Null before the first world. */
-  roofBoxOnScreen(place: 'device' | 'cloud'): { x: number; y: number; w: number; h: number } | null {
-    const l = this.layout;
-    if (!l) return null;
-    const b = l.roofBoxes[place];
-    const a = this.camera.worldToScreen(l.ox + b.x, l.oy + b.y);
-    const z = this.camera.worldToScreen(l.ox + b.x + b.w, l.oy + b.y + b.h);
-    return { x: a.x, y: a.y, w: z.x - a.x, h: z.y - a.y };
   }
 
   /** Where a robot is on screen, in CSS pixels relative to the canvas. For tests and the camera; null when it is not in the office. */
@@ -617,7 +578,7 @@ export class OfficeScene {
       const resting = w.agents.filter((a) => !a.notStarted && a.active !== false && a.state === 'idle').map((a) => a.name);
       return { title: 'Kopitiam', sub: resting.length > 0 ? `On a break, with no claimed task: ${resting.join(', ')}.` : 'Nobody is on a break: every active worker has a task.' };
     }
-    if (kind === 'table') return { title: 'Shared table', sub: w.meeting?.pm ? `${w.pm.name} is here: ${w.meeting.why === 'plan' ? 'a plan is being drafted' : 'a review is in progress'}. Opens Talk to the PM.` : 'Where the PM meets a worker for a plan or a review. Opens Talk to the PM.' };
+    if (kind === 'table') return { title: 'Shared table', sub: w.meeting?.pm ? `${w.pm.name} is here: a review is in progress. Opens Talk to the PM.` : 'Where the PM meets a worker for a plan or a review. Opens Talk to the PM.' };
     if (kind === 'plan') return { title: 'Plan wall', sub: `${w.notes.length} task${w.notes.length === 1 ? '' : 's'} on the current run. Opens Pipeline.` };
     if (kind === 'env') {
       const r = w.racks.find((x) => x.agentId === id);

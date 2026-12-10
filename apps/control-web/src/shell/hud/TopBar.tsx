@@ -4,7 +4,6 @@ import { forwardRef, useEffect, useId, useLayoutEffect, useRef, useState, type C
 import { RunLocallyButton } from '../../features/hosted/RunLocally.tsx';
 import { TONE_TEXT, formatAge, formatClock, toneGlyph, type Tone } from '@selarikru/ui';
 import type { OfficeRunChoice } from '../../office/model.ts';
-import type { AiRunCounts } from './activity.ts';
 import type { ConnectionState } from '../projection-store.ts';
 import { hashWith, hrefFor, type Route } from '../route.ts';
 import { ui } from '../ui-store.ts';
@@ -90,7 +89,7 @@ function useMenuPlace(open: boolean, button: RefObject<HTMLButtonElement | null>
  * A top-bar menu: a disclosure of links. Escape or choosing a link closes it, and focus goes back to its button. The screen open now, when it
  * is in this menu, is named on the button and the button carries aria-current, so the current page is never only inside a closed menu.
  */
-function Menu({ label, testId, entries, route, extra, urgent, note }: { label: string; testId: string; entries: readonly MenuEntry[]; route: Route; extra?: ReactNode; urgent?: boolean; note?: ReactNode }) {
+function Menu({ label, testId, entries, route, extra, urgent }: { label: string; testId: string; entries: readonly MenuEntry[]; route: Route; extra?: ReactNode; urgent?: boolean }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const box = useRef<HTMLDivElement>(null);
@@ -115,7 +114,6 @@ function Menu({ label, testId, entries, route, extra, urgent, note }: { label: s
         {label}{extra}{current ? <span className="inline-block max-w-[10rem] truncate font-normal">: {current.label}</span> : null}
       </button>
       <ul id={id} hidden={!open} style={place} className="panel motion-menu z-50 m-0 flex w-max list-none flex-col gap-1.5 p-2">
-        {note ? <li className="px-1 text-[12px] leading-snug text-fg sm:hidden" data-testid="menu-ai-counts">{note}</li> : null}
         {entries.map((e) => (
           <li key={e.route} className="flex flex-col">
             <a href={hrefFor(e.route)} aria-current={e.route === route ? 'page' : undefined} onClick={() => setOpen(false)} className="btn text-left text-[14px]">
@@ -177,8 +175,6 @@ export interface TopBarProps {
   readonly speed: number;
   readonly onSpeed: (speed: number) => void;
   readonly running: number | null;
-  /** The run's AI calls by where they ran, from route records; null when there is no run to count. */
-  readonly aiCounts: AiRunCounts | null;
   readonly workers: readonly { id: string; name: string }[];
   readonly selectedWorker: string | null;
   readonly debugOpen: boolean;
@@ -186,8 +182,8 @@ export interface TopBarProps {
   readonly teamToggle: ReactNode;
   readonly teamFold: ReactNode;
   readonly panelWide: boolean;
-  /** H9, hosted demo: "Cloud calls left in this demo: N". */
-  readonly quota?: string | null;
+  /** H9: the hosted demo tour. Below the panel's width it offers Run locally in the bar. */
+  readonly hosted?: boolean;
   /** H9: starts the guided demo story (demo data only). */
   readonly onTour?: (() => void) | null;
 }
@@ -195,34 +191,12 @@ export interface TopBarProps {
 const SPEEDS = [1, 2, 4] as const;
 
 /**
- * The run's AI counter (H7): where the run's AI calls ran, counted from route records (each task's last one, as the browser reported it), never from
- * a prediction or a call still in flight. A fallback counts once, as a fallback; an unknown source is said, never folded into either side.
- */
-export function aiCounterText(c: AiRunCounts): string {
-  if (c.total === 0) return 'AI · last call per task: none recorded yet';
-  const parts = [`${c.device} device`, `${c.cloud} cloud`, `${c.fellBack} fell back`];
-  if (c.unknown > 0) parts.push(`${c.unknown} unknown`);
-  if (c.violation > 0) parts.push(`${c.violation} route violation${c.violation === 1 ? '' : 's'}`);
-  return `AI · last call per task: ${parts.join(' · ')}`;
-}
-
-function AiCounter({ counts, runId }: { counts: AiRunCounts; runId: string | null }) {
-  const why = `Counted from each task's last route record${runId ? ` in ${runId}` : ''}, as reported by the browser. Calls still in flight are not counted.`;
-  return (
-    <span data-testid="ai-counter" className="chip shrink-0 justify-center whitespace-normal text-[12px] leading-[16px] xl:rounded-t-none xl:border-t-0 xl:bg-paper" title={why}>
-      <span aria-hidden="true">{aiCounterText(counts)}</span>
-      <span className="sr-only">{`${aiCounterText(counts)}. ${why}`}</span>
-    </span>
-  );
-}
-
-/**
  * The reference's top bar: the mark and name, the Demo data chip, the project, the plan wall's run, the demo speed, zoom, the sandbox count, and
  * the main menus (Action items, Boards, PRs, Terminal, Settings, Debug in development). Below the floating layout's width it sits at the top of
  * the page and wraps.
  */
 export const TopBar = forwardRef<HTMLElement, TopBarProps>(function TopBar(props, ref) {
-  const { route, projectLabel, mode, connection, confirmedAt, nowMs, account, attentionCount, attentionNumber, attentionUrgent, attentionBadge, decisionCount, runs, planRunId, onPlanRun, speed, onSpeed, running, aiCounts, workers, selectedWorker, debugOpen, onDebug, teamToggle, teamFold, panelWide, quota = null, onTour = null } = props;
+  const { route, projectLabel, mode, connection, confirmedAt, nowMs, account, attentionCount, attentionNumber, attentionUrgent, attentionBadge, decisionCount, runs, planRunId, onPlanRun, speed, onSpeed, running, workers, selectedWorker, debugOpen, onDebug, teamToggle, teamFold, panelWide, hosted = false, onTour = null } = props;
   // The narrow nav scrolls sideways: the current page must be in view, or the operator cannot tell where they are.
   const navRef = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -235,12 +209,11 @@ export const TopBar = forwardRef<HTMLElement, TopBarProps>(function TopBar(props
         {/* At phone width the project is what tells two tabs apart, so it keeps the room and the product name is read out instead. */}
         <b className="sr-only whitespace-nowrap text-[22px] font-bold tracking-[0.02em] sm:not-sr-only">SelariKru</b>
         <span className="contents" data-testid="top-bar-demo-chip">{mode === 'mock' ? <span role="status" data-testid="demo-badge" className="chip shrink-0 text-[12px]" style={{ background: 'var(--color-gold)' }}>Demo data</span> : null}</span>
-        {quota !== null ? <span role="status" data-testid="cloud-quota" className="chip shrink-0 text-[12px]" title="The hosted demo's cap on cloud calls in this tab, which protects the free-tier quota. Calls on this device do not count.">{/* Narrower bars keep the words that matter: "Cloud calls left: N". */}{quota.replace(/ in this demo:.*$/, '')}<span className="hidden 2xl:inline"> in this demo</span>{quota.replace(/^.*(:\s*\d+)$/, '$1')}</span> : null}
         <span className="min-w-0 truncate text-[15px] text-muted xl:max-w-[11rem]" data-testid="project-label"><span aria-hidden="true" className="hidden sm:inline">— </span><span className="sr-only">, project </span><em className="font-semibold not-italic text-fg">{projectLabel}</em></span>
       </p>
       {runs.length > 0 ? (
         <label className="hidden shrink-0 items-center gap-2 text-[14px] 2xl:flex">
-          {/* Never squeezed: a shrinking label wrapped onto two lines over the hosted demo's cloud-calls chip. */}
+          {/* Never squeezed: a shrinking label wraps onto two lines. */}
           <span className="whitespace-nowrap text-muted">Plan wall</span>
           <select className="field w-[11rem] py-0 text-[14px]" value={planRunId ?? ''} onChange={(e) => onPlanRun(e.target.value || null)} aria-label="Run shown on the plan wall">
             <option value="">Current run</option>
@@ -263,15 +236,6 @@ export const TopBar = forwardRef<HTMLElement, TopBarProps>(function TopBar(props
           <i aria-hidden="true" className="led" data-off={running === 0 ? '' : undefined} />
         </span>
       ) : null}
-      {/*
-        Where the run's AI calls ran (H7). From 1280 px it hangs from the bar's lower edge like a tab over the office, because the bar's row is full; below
-        that it takes its own row; below 640 px the header must stay at two rows, so the same counts head the Boards menu instead.
-      */}
-      {aiCounts !== null ? (
-        <span className="order-5 hidden w-full pb-1 sm:flex xl:absolute xl:left-[296px] xl:top-full xl:w-auto xl:pb-0">
-          <AiCounter counts={aiCounts} runId={planRunId} />
-        </span>
-      ) : null}
       {/* H13 fix round 2 (N2): from 1280 px up to 1700 px the menus take a second row of the floating bar, so nothing overlaps and no control is dropped (the extra 2xl controls need the room); from 1700 px it is one row. */}
       <nav ref={navRef} aria-label="Primary" className="order-3 flex w-full min-w-0 items-center gap-1.5 overflow-x-auto pt-0.5 pb-1 xl:justify-end min-[1700px]:order-none min-[1700px]:ml-auto min-[1700px]:w-auto min-[1700px]:flex-none min-[1700px]:overflow-visible min-[1700px]:p-0">
         {/* Action items is one button and one drawer: what workers ask, and everything else waiting on you. */}
@@ -282,15 +246,14 @@ export const TopBar = forwardRef<HTMLElement, TopBarProps>(function TopBar(props
           {attentionCount && panelWide ? <span data-testid="attention-count" className="sr-only">{attentionCount}</span> : null}
           {decisionCount > 0 ? <span data-testid="decisions-count" className="sr-only">, {decisionCount} decision{decisionCount === 1 ? '' : 's'}</span> : null}
         </a>
-        {/* Below 640 px the counter has no room in the bar, so the same counts head the Boards menu (H7 fix M4). */}
-        <Menu label="Boards" testId="top-bar-boards" entries={BOARDS_MENU} route={route} note={aiCounts !== null ? aiCounterText(aiCounts) : undefined} />
+        <Menu label="Boards" testId="top-bar-boards" entries={BOARDS_MENU} route={route} />
         <a href={hrefFor('evidence')} aria-current={route === 'evidence' ? 'page' : undefined} className="btn text-[14px]">PRs</a>
         <TerminalMenu workers={workers} selectedId={selectedWorker} />
         <a href={hrefFor('settings')} aria-current={topBarHomeOf(route) === 'Settings' ? 'page' : undefined} className="btn text-[14px]">Settings</a>
         {/* Wide screens show it under the team header instead (RunLocallyCard). */}
-        {quota !== null && !panelWide ? <RunLocallyButton /> : null}
+        {hosted && !panelWide ? <RunLocallyButton /> : null}
         {onTour ? <button type="button" className="btn text-[14px]" data-testid="start-tour" onClick={onTour}>Start<span className="hidden 2xl:inline"> the</span> tour</button> : null}
-        {onDebug ? <button type="button" className="btn text-[14px]" aria-pressed={debugOpen} onClick={onDebug} title={quota !== null ? 'Demo controls: go offline' : 'Development only'}>Debug</button> : null}
+        {onDebug ? <button type="button" className="btn text-[14px]" aria-pressed={debugOpen} onClick={onDebug} title="Development only">Debug</button> : null}
       </nav>
       <div className="ml-auto flex shrink-0 items-center gap-2 min-[1700px]:ml-0">
         {panelWide ? null : teamToggle}

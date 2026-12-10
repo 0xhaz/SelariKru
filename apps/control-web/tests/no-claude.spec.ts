@@ -54,8 +54,8 @@ test('with coding workers on (dev ?demo&codingWorkers=claude_code), the Claude c
   await expect(page.getByTestId('fleet-row').first()).toContainText(/claude/i);
 });
 
-/** H9 fix round 2: the rest of the views, each Boards entry (AI calls included), PRs, Pipeline and Action items. */
-const VIEWS = ['#/pm', '#/calls', '#/pipeline', '#/summary', '#/product', '#/brain', '#/benchmark', '#/evidence', '#/actions'] as const;
+/** H9 fix round 2: the rest of the views, each Boards entry, PRs, Pipeline and Action items. */
+const VIEWS = ['#/pm', '#/pipeline', '#/summary', '#/product', '#/brain', '#/benchmark', '#/evidence', '#/actions'] as const;
 
 async function sweep(page: Page, base: string, label: string): Promise<void> {
   for (const hash of VIEWS) {
@@ -112,7 +112,7 @@ test.describe('the hosted demo build', () => {
     await page.addInitScript(() => { try { localStorage.setItem('selarikru.tour.offered', '1'); } catch { /* none */ } });
     const base = `http://127.0.0.1:${PORT}/`;
     await page.goto(`${base}#/office`);
-    await expect(page.getByTestId('cloud-quota')).toBeVisible();
+    await expect(page.getByTestId('run-locally-card')).toBeVisible();
     for (const hash of ['#/office', '#/team', '#/settings']) {
       await page.goto(`${base}${hash}`);
       await expect(page.getByTestId('team-panel-row').first()).toBeVisible();
