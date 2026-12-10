@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 import { handoverStopFor, heldTaskBlocked, markSuccessorRunning, recordLatePublish, successorEnded } from './handover.ts';
 import { reservationIdFor, settle } from './reserve.ts';
 import { recordAttemptUsage } from './usage.ts';
-import { buildTaskState, lockStatusRow, loadAttempts, setStatus, type AttemptRow, type TaskKey } from './taskstate.ts';
+import { buildTaskState, lockStatusRow, loadAttempts, setStatus, withRepairBudget, type AttemptRow, type TaskKey } from './taskstate.ts';
 import type { HeartbeatReceipt, Lease, LeaseConflict, LeaseConflictReason, PublishReceipt, PublishResult, SchedulerContext } from './types.ts';
 
 export const LEASE_EXPIRY_SECONDS = 60;
@@ -121,10 +121,13 @@ export interface FailureOutcome {
   readonly follow: { readonly type: 'task.ready' | 'task.blocked'; readonly reason: string };
 }
 
-/** Fails the running attempt, then schedules a repair if the domain's budget allows or stops the task at `blocked`. */
-export function failAttempt(state: TaskState, reason: string): FailureOutcome {
+/**
+ * Fails the running attempt, then schedules a repair if the domain's budget allows or stops the task at `blocked`. `rows` are the revision's stored attempts, so
+ * the budget skips what `countsTowardRepairs` excludes.
+ */
+export function failAttempt(state: TaskState, reason: string, rows: readonly AttemptRow[]): FailureOutcome {
   const failed = must(state, { type: 'attempt_failed', reason });
-  const retry = transition(failed, { type: 'retry_requested' });
+  const retry = transition(withRepairBudget(failed, rows), { type: 'retry_requested' });
   if (retry.ok) return { state: retry.value, repair: 'scheduled', follow: { type: 'task.ready', reason: 'repair_scheduled' } };
   return {
     state: must(failed, { type: 'repair_refused', reason: 'repair_budget_exhausted' }),
@@ -243,7 +246,7 @@ async function applyResult(ctx: SchedulerContext, tx: Tx, lease: Lease, sent: Pu
       event = { type: 'attempt.completed', actor: runner, payload: { fence: lease.fence, headSha: result.headSha ?? null, changeManifestSha256: result.changeManifestSha256 ?? null } };
       break;
     case 'failed': {
-      const failure = failAttempt(state, result.reason);
+      const failure = failAttempt(state, result.reason, attempts);
       state = failure.state;
       repair = failure.repair;
       follow = failure.follow;

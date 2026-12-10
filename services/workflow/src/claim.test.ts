@@ -236,8 +236,9 @@ describe('claim preconditions', () => {
 
   it('v1 apply attempts (the removed apply path) spend no repair: a Claude Code worker taking the task over still gets its first attempt and both repairs', async () => {
     await seedTask(t.db, specFor('t1', { maxAttempts: 3 }));
-    // Two ended v1 apply attempts on this revision, as v1 recorded them: no model, source `proposal`, route `none`, one failed and one that applied but did not verify.
-    for (const [n, outcome, exitReason] of [[1, 'failed', 'tests_failed: x'], [2, 'succeeded', 'completed']] as const) {
+    // Two ended v1 apply attempts on this revision, as v1 recorded them: no model, source `proposal`, route `none`. One failed to apply; one applied and failed its
+    // verification (v1 stored that as `failed` too: `succeeded` meant verified).
+    for (const [n, outcome, exitReason] of [[1, 'failed', 'tests_failed: x'], [2, 'failed', 'verification_failed']] as const) {
       await t.db.insert(schema.attempts).values({
         tenantId: TENANT, projectId: PROJECT, attemptId: `att_v1_${n}`, taskId: 't1', revision: 1, attemptNumber: n, runner: 'r0', leaseFence: n,
         modelRoute: 'none', modelProvider: 'selarikru', modelId: 'apply-proposal', assignmentSource: 'proposal', outcome, exitReason,
@@ -257,6 +258,8 @@ describe('claim preconditions', () => {
     expect(await s.claimNext(runner('r4'), CAPS)).toBeNull();
     expect((await statusOf(t.db, 't1')).status).toBe('blocked');
     expect(await countRows(t.db, 'attempts')).toBe(5);
+    // Only the count skipped them: the v1 rows keep exactly what v1 stored.
+    expect((await t.db.execute(sql`SELECT outcome FROM attempts WHERE assignment_source = 'proposal' ORDER BY attempt_number`)).map((r) => r['outcome'])).toEqual(['failed', 'failed']);
   });
 
   it('the repair gate refuses when policy denies, blocking with its reason', async () => {

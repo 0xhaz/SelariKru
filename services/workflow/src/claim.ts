@@ -1,7 +1,7 @@
 import { asClaimReason, type ClaimReason } from './claim-reasons.ts';
 import { PROJECT_MANAGER_ROLE } from '@selarikru/domain';
 import { randomUUID } from 'node:crypto';
-import { harnessForProvider, NO_HARNESS_CATALOG, TaskSpecSchema, budgetUsed, isTerminalStreamable, readyTasks, transition, type RecordedAssignment, type StatusMap, type TaskSpec, type TaskState, type TaskStatus } from '@selarikru/domain';
+import { harnessForProvider, NO_HARNESS_CATALOG, TaskSpecSchema, isTerminalStreamable, readyTasks, transition, type RecordedAssignment, type StatusMap, type TaskSpec, type TaskState, type TaskStatus } from '@selarikru/domain';
 import { applyApproval, evaluate, strongest, type Classification, type Operation, type Source } from '@selarikru/policy';
 import { schema, withTx, type Executor, type Tx } from '@selarikru/persistence';
 import { and, asc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
@@ -13,7 +13,7 @@ import { resolveAssignment, routeRefusal, worstCaseHold, type WorstCaseHold } fr
 import { INFRASTRUCTURE_REASON_PREFIX, leaseDeadline } from './lease.ts';
 import { capacityForMode, isBlocked, place, PLACEMENT_MODES, type Blocked, type Capacity, type Placement, type PlacementMode } from './placement.ts';
 import { checkFits, lockBudget, remainingMicros, reservationIdFor, reserve, toMicros, type BudgetPosition } from './reserve.ts';
-import { buildTaskState, loadAttempts, lockStatusRow, setStatus, type AttemptRow, type TaskKey } from './taskstate.ts';
+import { buildTaskState, loadAttempts, lockStatusRow, repairsUsed, setStatus, withRepairBudget, type AttemptRow, type TaskKey } from './taskstate.ts';
 import { gateFor, loadRunGates, loadRunnerGate, pathsRevoked, type RunGate } from './settings.ts';
 import { resolveTaskSkills } from './skills.ts';
 import { delegationStale, releaseDelegation } from './delegation.ts';
@@ -598,9 +598,9 @@ async function claimCandidate(ctx: SchedulerContext, tx: Tx, runner: Runner, c: 
   }
 
   const attemptId = `att_${randomUUID()}`;
-  const started = transition(state, { type: 'attempt_started', attemptId });
+  const started = transition(withRepairBudget(state, attempts), { type: 'attempt_started', attemptId });
   if (!started.ok) {
-    return budgetUsed(state.attempts) >= state.maxAttempts
+    return repairsUsed(state, attempts) >= state.maxAttempts
       ? refuseRepair(tx, key, c, state, statusRow.rowRevision, 'repair_budget_exhausted', now)
       : { reason: 'illegal_transition' };
   }
@@ -608,7 +608,7 @@ async function claimCandidate(ctx: SchedulerContext, tx: Tx, runner: Runner, c: 
   // A gate waits for a person only after the checks that could refuse the attempt anyway, and never starts it.
   if (gate !== null) return requestGate(ctx, tx, key, c, spec, state, statusRow, gate, promoted, now);
 
-  const repairNumber = budgetUsed(state.attempts);
+  const repairNumber = repairsUsed(state, attempts);
   if (repairNumber > 0) {
     const op = { kind: 'repair_within_limits', attempt: repairNumber, estimatedCost: amountMicros, remainingBudget: remainingMicros(position) } as const;
     let decision = evaluate(op, ctx.policy);

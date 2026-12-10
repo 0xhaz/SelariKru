@@ -3,7 +3,7 @@ import { schema, withTx, type Db, type Tx } from '@selarikru/persistence';
 import { and, asc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { emit, SCHEDULER_ACTOR, type EventScope } from './events.ts';
-import { buildTaskState, loadAttempts, lockStatusRow, setStatus, type TaskKey } from './taskstate.ts';
+import { buildTaskState, loadAttempts, lockStatusRow, setStatus, withRepairBudget, type TaskKey } from './taskstate.ts';
 import type { TrustedVerifier } from './verification-record.ts';
 
 export type VerificationVerdict = 'passed' | 'failed' | 'error' | 'skipped';
@@ -275,7 +275,7 @@ export async function applyVerification(
       const reverified = attemptId !== null && (await t.select({ id: schema.taskCommands.operationId }).from(schema.taskCommands).where(and(
         eq(schema.taskCommands.tenantId, key.tenantId), eq(schema.taskCommands.projectId, key.projectId), eq(schema.taskCommands.taskId, key.taskId), eq(schema.taskCommands.revision, row.currentRevision),
         eq(schema.taskCommands.command, 'reverify'), sql`${schema.taskCommands.detail} ->> 'attemptId' = ${attemptId}`)).limit(1)).length > 0;
-      const retry = reverified ? null : transition(failed, { type: 'retry_requested' });
+      const retry = reverified ? null : transition(withRepairBudget(failed, attempts), { type: 'retry_requested' });
       if (retry?.ok) { state = retry.value; repair = 'scheduled'; follow = { type: 'task.ready', reason: 'repair_scheduled' }; }
       else {
         const reason = reverified ? 'reverification_failed' : 'repair_budget_exhausted';

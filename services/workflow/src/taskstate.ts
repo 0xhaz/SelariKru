@@ -1,4 +1,4 @@
-import { isLegacyApplyRecord, newTaskStateFromSpec, type AttemptRecord, type TaskSpec, type TaskState, type TaskStatus } from '@selarikru/domain';
+import { budgetUsed, newTaskStateFromSpec, type AttemptRecord, type TaskSpec, type TaskState, type TaskStatus } from '@selarikru/domain';
 import { schema, type Tx } from '@selarikru/persistence';
 import { and, asc, eq, sql } from 'drizzle-orm';
 
@@ -31,13 +31,6 @@ export async function loadAttempts(tx: Tx, key: TaskKey, revision: number): Prom
     .orderBy(asc(schema.attempts.attemptNumber));
 }
 
-/**
- * A v1 apply attempt (the removed browser apply path: assignment source `proposal`, or `selarikru`/`apply-proposal`). It ran no model and no coding worker, so once
- * ended it never counts toward the repair budget when a coding worker takes the task over.
- */
-export const isLegacyApplyAttempt = (a: Pick<AttemptRow, 'assignmentSource' | 'modelProvider' | 'modelId'>): boolean =>
-  a.assignmentSource === 'proposal' || isLegacyApplyRecord({ provider: a.modelProvider ?? '', model: a.modelId ?? '' });
-
 /** An attempt with no recorded outcome is treated as `failed` once ended, so an unknown outcome consumes budget. */
 function toRecord(a: AttemptRow): AttemptRecord {
   const outcome = (a.outcome ?? (a.endedAt === null ? 'running' : 'failed')) as AttemptRecord['outcome'];
@@ -45,23 +38,36 @@ function toRecord(a: AttemptRow): AttemptRecord {
 }
 
 /**
- * An ended v1 apply attempt reads as `interrupted`, which `budgetUsed` does not count; it keeps its place, so attempt numbers never repeat. The one exception is a
- * v1 apply that succeeded and is still the latest attempt: verification may still judge it, and its transitions read the last attempt's outcome.
+ * Whether an attempt row may count toward the repair budget. A v1 apply attempt (assignment source `proposal`, from the removed browser apply path) ran no coding
+ * worker, so it never does. This only decides the count: the attempt's stored and projected outcome stays what v1 recorded, and nothing writes it back.
  */
-function legacyNeutral(records: AttemptRecord[], rows: readonly AttemptRow[]): AttemptRecord[] {
-  return records.map((r, i) => {
-    const row = rows[i]!;
-    if (row.endedAt === null || !isLegacyApplyAttempt(row)) return r;
-    if (i === records.length - 1 && r.outcome === 'succeeded') return r;
-    return { attemptId: r.attemptId, number: r.number, outcome: 'interrupted' };
-  });
+export const countsTowardRepairs = (a: Pick<AttemptRow, 'assignmentSource'>): boolean => a.assignmentSource !== 'proposal';
+
+/** The task's records that `budgetUsed` would count but `countsTowardRepairs` excludes. */
+function skippedRepairs(state: TaskState, rows: readonly AttemptRow[]): number {
+  const skipped = new Set(rows.filter((r) => !countsTowardRepairs(r)).map((r) => r.attemptId));
+  return state.attempts.filter((a) => a.outcome !== 'interrupted' && skipped.has(a.attemptId)).length;
+}
+
+/** Repairs used, as the budget counts them: `budgetUsed` without the attempts `countsTowardRepairs` excludes. */
+export function repairsUsed(state: TaskState, rows: readonly AttemptRow[]): number {
+  return budgetUsed(state.attempts) - skippedRepairs(state, rows);
+}
+
+/**
+ * The state as the repair budget sees it, for the transitions that check the budget (`attempt_started`, `retry_requested`): the attempt cap raised by each attempt
+ * that `countsTowardRepairs` excludes. The attempts themselves are untouched, so whatever is written from the result is exactly what was stored.
+ */
+export function withRepairBudget(state: TaskState, rows: readonly AttemptRow[]): TaskState {
+  const skipped = skippedRepairs(state, rows);
+  return skipped === 0 ? state : { ...state, maxAttempts: state.maxAttempts + skipped };
 }
 
 /** Rebuilds domain state from database rows; `kind` only affects merge transitions, which the scheduler never makes. */
 export function buildTaskState(spec: TaskSpec, status: TaskStatus, attempts: readonly AttemptRow[]): TaskState | null {
   const init = newTaskStateFromSpec(spec, 'repository');
   if (!init.ok) return null;
-  return { ...init.value, status, attempts: legacyNeutral(attempts.map(toRecord), attempts) };
+  return { ...init.value, status, attempts: attempts.map(toRecord) };
 }
 
 /**

@@ -92,7 +92,8 @@ async function expireOne(ctx: SchedulerContext, attemptId: string, key: TaskKey,
     }
 
     const parsed = TaskSpecSchema.safeParse(revisionRow.spec);
-    const state = parsed.success ? buildTaskState(parsed.data, statusRow.status as TaskStatus, await loadAttempts(tx, key, attempt.revision)) : null;
+    const attemptRows = await loadAttempts(tx, key, attempt.revision);
+    const state = parsed.success ? buildTaskState(parsed.data, statusRow.status as TaskStatus, attemptRows) : null;
     if (!state) throw new Error(`task ${key.taskId}: stored spec no longer valid`);
     const eventScope = { projectId: key.projectId, runId: revisionRow.runId, taskId: key.taskId };
 
@@ -106,7 +107,7 @@ async function expireOne(ctx: SchedulerContext, attemptId: string, key: TaskKey,
     }
 
     if (reason === 'attempt_timeout' && !setupTimeout) {
-      const failure = failAttempt(state, reason);
+      const failure = failAttempt(state, reason, attemptRows);
       await closeLease(tx, key, attemptId, now, { outcome: 'failed', exitReason: reason });
       const aggregateRevision = await setStatus(tx, key, statusRow.rowRevision, failure.state.status, now);
       const scope = { ...eventScope, aggregateRevision };

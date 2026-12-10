@@ -3,6 +3,7 @@ import { sql } from 'drizzle-orm';
 import { schema, withTx, type Tx } from '@selarikru/persistence';
 import { applyVerification, closePartsWithoutVerdict, closeVerificationWithoutVerdict, lockBeforeRunRow, markRunReadyForReview, releaseTaskClaims, reopenBlockedVerification, reverifyRun, type Scheduler } from './index.ts';
 import { lockStatusRow, setStatus } from './taskstate.ts';
+import { emit, SCHEDULER_ACTOR } from './events.ts';
 import {
   CAPS, PROJECT, RUN, TENANT, countRows, eventTypes, makeScheduler, resetDb, runner, seedTask, setupTestDb, specFor, statusOf, testClock, type TestClock, type TestDb,
 } from '../test/helpers.ts';
@@ -138,6 +139,40 @@ describe('reopenBlockedVerification eligibility', () => {
     const attemptId = String((await t.db.execute(sql`SELECT attempt_id FROM attempts`))[0]!['attempt_id']);
     expect(await withTx(t.db, (tx) => closeVerificationWithoutVerdict({ now: clock.now }, tx, key('t1'), { reason: 'verification_error', expect: { revision: 1, attemptId } }))).toBe(true);
     expect(await reopen()).toEqual({ ok: true, reopened: ['t1'] });
+  });
+});
+
+describe('v1 apply attempts (the removed apply path) only skip the repair count', () => {
+  const v1Attempt = (n: number, outcome: string, exitReason: string) => t.db.insert(schema.attempts).values({
+    tenantId: TENANT, projectId: PROJECT, attemptId: `att_v1_${n}`, taskId: 't1', revision: 1, attemptNumber: n, runner: 'r0', leaseFence: n,
+    modelRoute: 'none', modelProvider: 'selarikru', modelId: 'apply-proposal', assignmentSource: 'proposal', outcome, exitReason, startedAt: clock.now(), endedAt: clock.now(),
+  });
+  const v1Outcome = async () => (await t.db.execute(sql`SELECT outcome FROM attempts WHERE attempt_id = 'att_v1_1'`))[0]!['outcome'];
+
+  it('a verification verdict on a later Claude Code attempt leaves the v1 apply attempt\'s stored outcome as it was', async () => {
+    await seedTask(t.db, specFor('t1', { maxAttempts: 2 }));
+    await v1Attempt(1, 'failed', 'tests_failed: x');
+    const lease = (await s.claimNext(runner('r1'), CAPS))!;
+    await s.publishResult(lease, { outcome: 'completed' });
+    // With `maxAttempts: 2` the failed verdict still schedules the repair: the v1 attempt is not counted.
+    expect(await apply('t1', 'failed')).toMatchObject({ applied: true, taskStatus: 'ready' });
+    expect(await v1Outcome()).toBe('failed');
+    expect((await t.db.execute(sql`SELECT outcome FROM attempts WHERE attempt_id = ${lease.attemptId}`))[0]!['outcome']).toBe('failed');
+    const next = (await s.claimNext(runner('r2'), CAPS))!;
+    await s.publishResult(next, { outcome: 'completed' });
+    expect(await apply('t1', 'passed')).toMatchObject({ applied: true, taskStatus: 'verified' });
+    expect(await v1Outcome()).toBe('failed');
+  });
+
+  it('a blocked task whose last attempt is a v1 apply is not sent back for verification', async () => {
+    await seedTask(t.db, specFor('t1'), 'blocked');
+    await v1Attempt(1, 'failed', 'verification_failed');
+    // A scheduler close with a re-verifiable reason, the only kind the owner's re-verify reopens.
+    await withTx(t.db, (tx) => emit(tx, { projectId: PROJECT, runId: RUN, taskId: 't1', aggregateRevision: 1 }, clock.now(), { type: 'task.blocked', attemptId: null, actor: SCHEDULER_ACTOR, payload: { reason: 'verification_error' } }));
+    const reopened = await withTx(t.db, (tx) => reopenBlockedVerification({ now: clock.now }, tx, { tenantId: TENANT, projectId: PROJECT, runId: RUN }, 'owner', 'op_1', null));
+    expect(reopened).toMatchObject({ ok: false, reason: 'nothing_to_reverify' });
+    expect((await statusOf(t.db, 't1')).status).toBe('blocked');
+    expect(await v1Outcome()).toBe('failed');
   });
 });
 
