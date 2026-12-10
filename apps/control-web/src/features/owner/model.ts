@@ -1,8 +1,7 @@
-import { RESTRICTED_APPLY_REFUSAL } from '@selarikru/domain';
-import type { ProposalAcceptReceipt, TaskView } from '@selarikru/view-protocol';
+import type { TaskView } from '@selarikru/view-protocol';
 
 /**
- * The owner's side of a proposal, with no model in it: when a criteria or patch proposal may be accepted, what accepting does, the server's refusals in plain
+ * The owner's side of a proposal, with no model in it: when a criteria proposal may be accepted, what accepting does, the server's refusals in plain
  * words, and who a proposal says it came from. Moved out of the hybrid feature (V1, T1.2b) so a later provider can reuse it.
  */
 
@@ -17,89 +16,6 @@ export function acceptBlocker(f: { readonly status: TaskView['status']; readonly
   if (!f.live) return 'Accepting is off until the connection is live.';
   return null;
 }
-
-/** Why "Accept and apply" is off for a patch proposal (H5), or null. Restricted first: a locked result never leaves this device. */
-export function patchAcceptBlocker(f: { readonly status: TaskView['status']; readonly locked: boolean; readonly canAccept: boolean; readonly live: boolean; readonly recorded: boolean; readonly checked: boolean }): string | null {
-  if (f.locked) return `${RESTRICTED_APPLY_REFUSAL}. This proposal stays here and is not sent.`;
-  if (!f.canAccept) return 'This source cannot apply a change.';
-  if (!f.checked) return 'This proposal has no checked file contents to apply.';
-  if (!f.recorded) return 'Where this call ran was not recorded, so the proposal cannot be accepted. Propose the change again.';
-  if (!['planned', 'ready'].includes(f.status)) return `A ${f.status.replace(/_/g, ' ')} task is not waiting to start, so a change cannot be applied to it now.`;
-  if (!f.live) return 'Accepting is off until the connection is live.';
-  return null;
-}
-
-/** What accepting a patch does. */
-export const PATCH_ACCEPT_CONSEQUENCE = 'The server checks the change again. Then the runner applies these exact file contents in a clean sandbox, with no model, and builds, tests and verifies the result. Nothing merges.';
-
-const PATCH_ACCEPT_REFUSALS: Readonly<Record<string, string>> = {
-  proposal_restricted: `${RESTRICTED_APPLY_REFUSAL}. Nothing was sent.`,
-  proposal_from_restricted_call: `This change came from a call that read restricted data. ${RESTRICTED_APPLY_REFUSAL}.`,
-  proposal_from_restricted_context: `This change came from a call whose context held restricted data. ${RESTRICTED_APPLY_REFUSAL}.`,
-  route_record_missing: 'The server has no record of where this call ran, so the proposal was not accepted. Propose the change again.',
-  task_not_applicable: 'The task is not waiting to start, so the change was not accepted.',
-  stale_revision: 'The task has a newer revision. Propose the change again against it.',
-  proposal_already_accepted: 'This proposal was already accepted and has not failed, so it is not queued again.',
-  too_many_file_requests: 'Too many file reads are waiting. Try again in a moment.',
-  proposal_not_acceptable: 'This result cannot be accepted.',
-};
-const PROPOSAL_CHECK_TEXT: Readonly<Record<string, string>> = {
-  base_mismatch: 'it was made against another base commit than the task\'s',
-  hash_mismatch: 'a file\'s contents do not match their hash',
-  path_outside_allowed: 'it changes a file outside the task\'s allowed paths',
-  path_reserved: 'it changes a reserved path',
-  path_secret: 'it changes a credentials file',
-  path_invalid: 'a path is not a plain file path',
-  result_too_large: 'it is larger than a change may be',
-  secret_content: 'a file holds something shaped like a secret',
-  diff_results_mismatch: 'its diff and its file contents disagree',
-  diff_unreadable: 'its diff could not be read',
-};
-
-/** A refused accept in plain words. The fallback does not promise a retry will work. */
-export function patchAcceptRefusal(message: string): string {
-  const code = /^([a-z_]+):/.exec(message)?.[1] ?? '';
-  if (code === 'proposal_refused') {
-    const check = /([a-z_]+)\s*$/.exec(message)?.[1] ?? '';
-    return `The server refused the change: ${PROPOSAL_CHECK_TEXT[check] ?? 'it did not pass the server\'s checks'}. Nothing was applied.`;
-  }
-  return PATCH_ACCEPT_REFUSALS[code] ?? 'The change was not accepted.';
-}
-
-const APPLY_FAILURE_TEXT: Readonly<Record<string, string>> = {
-  tests_failed: 'tests failed', build_failed: 'the build failed', proposal_base_mismatch: 'the task\'s base no longer gives these contents', proposal_invalid: 'the proposal did not pass the runner\'s checks',
-  proposal_changes_mismatch: 'the build changed an accepted file', proposal_apply_failed: 'the files could not be written safely',
-  verification_failed: 'it applied, but did not pass verification',
-};
-
-/** Where an accepted proposal is now, in words, and whether to offer accepting it again. A failed apply says why. */
-export function patchReceiptText(r: ProposalAcceptReceipt): { readonly text: string; readonly again: boolean } {
-  const files = `${r.fileCount} file${r.fileCount === 1 ? '' : 's'}`;
-  switch (r.state) {
-    case 'failed': {
-      const raw = r.lastFailure ?? '';
-      const code = /^(?:infrastructure:)?([a-z_]+)/.exec(raw)?.[1] ?? '';
-      const detail = raw.includes(': ') ? raw.slice(raw.indexOf(': ') + 2) : '';
-      const why = APPLY_FAILURE_TEXT[code] ? `${APPLY_FAILURE_TEXT[code]}${detail ? ` (${detail})` : ''}` : (raw.replace(/_/g, ' ') || 'the runner did not finish');
-      return { text: `The last apply failed: ${why}. Accept again to retry.`, again: true };
-    }
-    case 'superseded': return { text: 'Another accepted change replaced this one before it was applied. Accept again to apply this one instead.', again: true };
-    case 'applying': return { text: 'The runner is applying it now.', again: false };
-    case 'applied': return { text: 'Applied by the runner. Verification judges the result.', again: false };
-    case 'accepted': return {
-      text: r.simulated
-        ? `Accepted in the demo: ${files}. The demo has no runner, so nothing is applied. Demo data, not evidence.`
-        : `${r.round > 1 ? `Accepted again (round ${r.round})` : 'Accepted'}: ${files}. The task waits for the runner, which applies them with no model, then builds, tests and verifies the result.`,
-      again: false,
-    };
-  }
-}
-
-/**
- * The round an accept sends, from the proposal as the server last said it is (null: never accepted). Accepting again after a failed apply, a replacement or a failed
- * verification is the next round; otherwise the current one, whose key reads the proposal as it is now. Kept on the server, so a remounted card sends the right one.
- */
-export const acceptRoundFor = (r: ProposalAcceptReceipt | null): number => (r === null ? 1 : r.state === 'failed' || r.state === 'superseded' ? r.round + 1 : r.round);
 
 const REPLAN_CONSEQUENCE = 'Accepting makes a new revision of this task through the replan path, with these criteria. The task goes back to planned, pending approvals for it are withdrawn, an open handover for it closes, and its cost cap may be set again.';
 

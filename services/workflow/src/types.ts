@@ -52,8 +52,8 @@ export interface SchedulerContext {
   /** How long an approval request stays grantable. Default `APPROVAL_TTL_SECONDS`. */
   readonly approvalTtlSeconds?: number | undefined;
   /**
-   * Which coding workers may be dispatched to. Required, so no caller gets model workers by leaving it out. `off`, the hackathon build: only the no-model apply worker,
-   * and a task waits for an accepted proposal. `claude_code`: model workers too.
+   * Which coding workers may be dispatched to. Required, so no caller gets model workers by leaving it out. `off`: no AI provider is connected, so no coding worker
+   * is assigned and a task waits with `no_ai_provider`. `claude_code`: Claude Code workers through the harness adapter.
    */
   readonly codingWorkers: CodingWorkers;
 }
@@ -89,8 +89,6 @@ export interface Lease {
   readonly skills?: readonly ResolvedSkill[];
   /** Set on a handover's successor: the checkpoint it starts from (ids and hashes), or a restart from the persisted input. Absent on any other lease. */
   readonly handover?: LeaseHandover;
-  /** Set on an apply attempt: the accepted proposal it applies, by id and hashes. The runner fetches the results with its lease and checks them against these. */
-  readonly proposal?: { readonly proposalId: string; readonly digest: string; readonly fileCount: number; readonly baseSha: string };
 }
 
 export interface SkippedCandidate {

@@ -382,7 +382,7 @@ export function WorkerDrawer({ row, mode, simulated, wide, modal = true, nowMs, 
             onPointerUp={stopResize}
             onPointerCancel={stopResize}
             onLostPointerCapture={stopResize}
-            className="group absolute inset-y-0 left-0 z-10 flex w-6 cursor-col-resize touch-none justify-center"
+            className="group absolute inset-y-0 left-0 z-20 flex w-6 cursor-col-resize touch-none justify-center"
           >
             <span aria-hidden="true" className="h-full w-0.5 bg-transparent group-hover:bg-active group-focus-visible:bg-active" />
           </div>

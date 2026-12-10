@@ -389,6 +389,15 @@ describe('next action for model blocks', () => {
   });
 });
 
+describe('coding workers off: no AI provider (T1.4b, ruling R2)', () => {
+  it('a task the claim left waiting for a provider says so in the No-provider words, and points to Settings › Providers', () => {
+    const item = buildAttention(placed('no_ai_provider'), NOW, NOW).find((i) => i.code === 'no_ai_provider');
+    expect(item?.detail).toBe('No AI provider connected. Settings › Providers.');
+    expect(item?.nextAction).toBe('Connect an AI provider in Settings › Providers. The task starts once one is connected.');
+    expect(item?.title).not.toMatch(/slot/);
+  });
+});
+
 describe('a worker\'s failure reason, in its own words', () => {
   const REASON = 'could not build the task bundle: base commit is not in the source repository';
 

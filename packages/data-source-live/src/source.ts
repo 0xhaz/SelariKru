@@ -3,7 +3,7 @@ import {
   AttemptContextViewSchema, AttemptSkillsViewSchema, BrainSourceRevisionViewSchema, BrainViewSchema, HandoverDiffViewSchema, HandoversViewSchema, ProductViewSchema, SkillsViewSchema, StackViewSchema,
   type AuthorizedTerminalRequest, type AuthorizedViewCommand, type TerminalControlChannel, type CommandReceipt, type DataSourceError, type EngineeringDataSource, type ProjectViewEvent, type ProjectViewSnapshot, type RejectionReason, type RunFailuresView,
 } from '@selarikru/view-protocol';
-import { CriteriaRevisionRequestSchema, ProposalAcceptReceiptSchema, TaskAgentContextSchema, TaskBaseFilesSchema, TaskContextSizeSchema, type CriteriaRevisionResult, type ProposalAcceptReceipt, type TaskAgentContext, type TaskBaseFiles, type TaskContextSize, TaskFileListingSchema, type TaskFileListing, type DelegationReceipt, type PmPlanAcceptReceipt } from '@selarikru/view-protocol';
+import { CriteriaRevisionRequestSchema, TaskAgentContextSchema, TaskContextSizeSchema, type CriteriaRevisionResult, type TaskAgentContext, type TaskContextSize, type DelegationReceipt, type PmPlanAcceptReceipt } from '@selarikru/view-protocol';
 import { AiCheckpointSchema, checkpointStorage, type AiCheckpoint } from '@selarikru/view-protocol';
 import { toViewSnapshot, type RawSnapshot } from './snapshot.ts';
 
@@ -331,47 +331,6 @@ export function createLiveDataSource(options: LiveDataSourceOptions): LiveDataSo
       return readJson(`/v1/projects/${encodeURIComponent(projectId)}/runs/${encodeURIComponent(runId)}/delegations/owner`, {
         parse: (v: unknown) => ({ ...(v as { applied: DelegationReceipt['applied']; refused: DelegationReceipt['refused']; autoDelegate: boolean }), simulated: false }),
       }, 'a delegation receipt', false, request, true);
-    },
-
-    /** An accepted patch proposal (H5). The server checks it again; a refusal's code leads the message. */
-    acceptPatchProposal(projectId, proposal, idempotencyKey): Promise<ProposalAcceptReceipt> {
-      return readJson(`/v1/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(proposal.taskId)}/proposals/accept`, {
-        parse: (v: unknown) => ProposalAcceptReceiptSchema.parse({ ...(v as object), simulated: false }),
-      }, 'a proposal receipt', false, { idempotencyKey, proposal }, true);
-    },
-
-    /** An accepted proposal as it is now. Null when it was never accepted. */
-    async getProposalState(projectId, taskId, proposalId): Promise<ProposalAcceptReceipt | null> {
-      try {
-        return await readJson(`/v1/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/proposals/${encodeURIComponent(proposalId)}`, {
-          parse: (v: unknown) => ProposalAcceptReceiptSchema.parse({ ...(v as object), simulated: false }),
-        }, 'a proposal\'s state', true, undefined, true);
-      } catch (e) {
-        if (e === NOT_RECORDED) return null;
-        throw e;
-      }
-    },
-
-    /** The task's base files for the patch agent, relayed from the local runner. Nothing is kept here either. */
-    getTaskFiles(projectId, taskId, paths): Promise<TaskBaseFiles> {
-      return readJson(`/v1/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/files`, {
-        parse: (v: unknown) => {
-          const f = TaskBaseFilesSchema.parse(v);
-          if (f.taskId !== taskId) throw new Error('files for another task');
-          return f;
-        },
-      }, 'a task\'s files', false, paths !== undefined ? { paths: [...paths] } : {}, true);
-    },
-
-    /** What is under the task's allowed paths, relayed from the local runner: paths and sizes only. */
-    listTaskFiles(projectId, taskId): Promise<TaskFileListing> {
-      return readJson(`/v1/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/files/list`, {
-        parse: (v: unknown) => {
-          const f = TaskFileListingSchema.parse(v);
-          if (f.taskId !== taskId) throw new Error('a listing for another task');
-          return f;
-        },
-      }, 'a task\'s file listing', false, {}, true);
     },
 
     /**

@@ -4,7 +4,7 @@ import { evaluate } from '@selarikru/policy';
 import { z } from 'zod';
 import { sql } from 'drizzle-orm';
 import { parseBody } from './routes-owner.ts';
-import { agentOutputGuard } from './apply.ts';
+import { agentOutputGuard } from './agent-output-guard.ts';
 import { runUsageLines } from '@selarikru/workflow';
 import type { FastifyInstance } from 'fastify';
 import type { AppContext, GithubDeps } from './app.ts';

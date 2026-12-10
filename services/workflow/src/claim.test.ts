@@ -4,7 +4,7 @@ import { schema, withTx } from '@selarikru/persistence';
 import { sql } from 'drizzle-orm';
 import { applyVerification, createScheduler, type Scheduler } from './index.ts';
 import { TEST_CATALOG,
-  TEST_MODELS, TEST_DATABASE_URL, CAPS, CLOUD_POLICY, PROJECT, RUN, TENANT, capsWith, countRows, eventTypes, makeScheduler, resetDb, runner, seedTask, setupTestDb, specFor, statusOf,
+  TEST_MODELS, TEST_DATABASE_URL, CAPS, CLOUD_POLICY, POLICY, PROJECT, RUN, TENANT, capsWith, countRows, eventTypes, makeScheduler, resetDb, runner, seedTask, setupTestDb, specFor, statusOf,
   testClock, type TestClock, type TestDb,
 } from '../test/helpers.ts';
 
@@ -21,6 +21,21 @@ beforeEach(async () => {
 });
 
 describe('claim preconditions', () => {
+  it('with coding workers off, no coding worker is assigned: a ready task waits, visibly, for an AI provider', async () => {
+    await seedTask(t.db, specFor('t1'));
+    const off = createScheduler({ codingWorkers: 'off', catalog: TEST_CATALOG, db: t.db, now: clock.now, policy: POLICY });
+    expect(await off.tryClaim(runner('r1'), CAPS)).toMatchObject({ ok: false, skipped: [{ taskId: 't1', reason: 'no_ai_provider' }] });
+    expect(await countRows(t.db, 'attempts')).toBe(0);
+    expect(await eventTypes(t.db)).toEqual(['placement.blocked']);
+    const [ev] = await t.db.execute(sql`SELECT payload->>'reason' AS reason FROM events WHERE type = 'placement.blocked'`);
+    expect(ev!['reason']).toBe('no_ai_provider');
+    // Polled again, it says so once: the block is not recorded per poll.
+    await off.tryClaim(runner('r1'), CAPS);
+    expect(await eventTypes(t.db)).toEqual(['placement.blocked']);
+    // With Claude Code workers on, the same task is claimed as before.
+    expect(await s.tryClaim(runner('r1'), CAPS)).toMatchObject({ ok: true });
+  });
+
   it('a missing or invalid concurrency limit denies claiming', async () => {
     await seedTask(t.db, specFor('t1'));
     const { maxConcurrentTotal: _omit, ...rest } = CAPS;

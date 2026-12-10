@@ -92,6 +92,8 @@ const EXPLAIN: Readonly<Record<string, string>> = {
   handover_held_for_local: 'Held for a local runner: its restart was placed on a local runner.',
   handover_awaiting_review: 'Its checkpoint is ready for your review. No runner takes it until you release it or keep it local.',
   handover_decision_pending: 'Resuming it safely was not possible. A restart from the persisted input waits for your decision.',
+  // Coding workers off: no coding worker is assigned, so the task waits (claim-reasons `no_ai_provider`). The same words as the No-provider notice.
+  no_ai_provider: 'No AI provider connected. Settings › Providers.',
 };
 
 /** The derived wait for a runner that can deliver knowledge packs, as a code the rest of this file reads. Null: not waiting for that. */
@@ -167,6 +169,9 @@ export function classifyBlock(code: string): BlockClass {
   if (code.startsWith('policy_denied:') || code === 'classification_not_cloud_eligible' || bare.startsWith('model_not_allowed') || bare.startsWith(RESTRICTED_MODEL)) return 'policy';
   return 'blocked';
 }
+
+/** Coding workers off: the claim assigns no coding worker and the task waits for a provider (claim-reasons `no_ai_provider`). */
+const NO_AI_PROVIDER = 'no_ai_provider';
 
 const isRestrictedDenial = (code: string): boolean => /restricted|classification_not_cloud|source_not_cloud_eligible/.test(code);
 
@@ -249,7 +254,7 @@ export function blockItem(task: TaskView, code: string, hit: readonly string[], 
       });
     case 'blocked': {
       // A resource conflict is raised at integration and nothing unblocks the task afterwards, so it needs a person like the rest.
-      const nextAction = modelNextAction(code, task.status) ?? (code.startsWith('resource_conflict') ? 'Replan or cancel the task once the resource is free.' : code.startsWith('role_not_mapped') ? 'Map this role to a location in the run setup.' : code.startsWith('location_disabled') ? 'Enable the location or pin the task to another one.' : code.startsWith('policy_revoked') ? 'Give the grant back under Bounded autonomy, or replan the task.' : 'Inspect why it is blocked.');
+      const nextAction = modelNextAction(code, task.status) ?? (code === NO_AI_PROVIDER ? 'Connect an AI provider in Settings › Providers. The task starts once one is connected.' : code.startsWith('resource_conflict') ? 'Replan or cancel the task once the resource is free.' : code.startsWith('role_not_mapped') ? 'Map this role to a location in the run setup.' : code.startsWith('location_disabled') ? 'Enable the location or pin the task to another one.' : code.startsWith('policy_revoked') ? 'Give the grant back under Bounded autonomy, or replan the task.' : 'Inspect why it is blocked.');
       return make({
         ...base, kind: 'blocked', title: `${name}: blocked`, detail: code === INFRA_LIMIT && lastFailure ? `${explain(code)} The last attempt ended with: ${explain(lastFailure)}` : explain(code), consequence: `${whoWaits(hit)} It stays blocked until a person acts.`, nextAction: code === INFRA_LIMIT ? 'Check the runner\'s log and the sandbox\'s network access, then replan or cancel this task.' : nextAction,
       });

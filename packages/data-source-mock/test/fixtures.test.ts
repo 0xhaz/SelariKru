@@ -130,10 +130,10 @@ describe('fixtures', () => {
     for (const [taskId, st] of machines) expect(final.tasks[taskId]?.status, taskId).toBe(st.status);
   });
 
-  it('healthy parallel work: two workers on two execution axes, each applying accepted changes with no model (H9: coding workers off)', async () => {
+  it('healthy parallel work: two workers on two execution axes, with no model recorded (H9: coding workers off, no AI provider)', async () => {
     const { s, nowMs } = await snap('healthy-parallel-work');
-    expect(worker(s, 'runner_local_1')).toMatchObject({ execution: 'local', modelRoute: 'none', availability: 'assigned', activity: null, assignment: { provider: 'selarikru', model: 'apply-proposal' } });
-    expect(worker(s, 'runner_cloud_1')).toMatchObject({ execution: 'cloud', modelRoute: 'none', activity: null });
+    expect(worker(s, 'runner_local_1')).toMatchObject({ execution: 'local', modelRoute: 'unknown', availability: 'assigned', activity: null, assignment: null });
+    expect(worker(s, 'runner_cloud_1')).toMatchObject({ execution: 'cloud', modelRoute: 'unknown', activity: null, assignment: null });
     expect(s.assistant).toEqual({ mode: 'PREFER_ON_DEVICE', observedSource: 'on_device' });
     for (const w of Object.values(s.workers)) expect(effectiveWorkerHealth(w, nowMs, nowMs).health).toBe('healthy');
     expect(Object.values(s.tasks).filter((t) => t.status === 'running')).toHaveLength(2);
@@ -600,15 +600,16 @@ describe('per-criterion evidence and activity', () => {
   });
 });
 
-describe('H9 fix round 1 (H1): the hackathon build, coding workers off', () => {
-  it('lists only the apply harness, records the apply worker on every attempt, and pins no model on a benchmark trial; nothing names Claude', async () => {
+describe('H9 fix round 1 (H1): coding workers off, no AI provider connected', () => {
+  it('lists no harness, records no model on any attempt (no apply worker either), and pins no model on a benchmark trial; nothing names Claude', async () => {
     const ds = createMockDataSource({ clock: createSeededClock(new Date(FIXTURE_T0_MS).toISOString()), fixtures: [buildFixture('benchmark-trial'), buildFixture('healthy-parallel-work')] });
     for (const id of ['demo-benchmark-trial', 'demo-healthy-parallel-work']) {
       const s = await ds.getSnapshot(id);
       expect(s.modelCatalog.codingWorkers).toBe('off');
-      expect(s.modelCatalog.providers.map((p) => p.provider)).toEqual(['selarikru']);
-      for (const w of Object.values(s.workers)) if (w.assignment) expect(w.assignment).toMatchObject({ provider: 'selarikru', model: 'apply-proposal' });
-      expect(JSON.stringify(s)).not.toMatch(/claude|anthropic|codex/i);
+      expect(s.modelCatalog).toMatchObject({ status: 'none', providers: [], projectDefault: null });
+      for (const w of Object.values(s.workers)) expect(w.assignment).toBeNull();
+      for (const a of Object.values(s.attempts)) expect(a.assignment).toBeNull();
+      expect(JSON.stringify(s)).not.toMatch(/claude|anthropic|codex|apply-proposal|selarikru-apply|Applies accepted changes/i);
     }
   });
 });

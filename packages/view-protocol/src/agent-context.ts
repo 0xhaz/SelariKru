@@ -9,7 +9,7 @@ const Id = z.string().min(1);
  * device. Owner only. The adapter still reads the route fresh before the call; nothing here routes anything.
  *
  * `change` is the change a review or a PR description reads: a unified diff and each changed path's label. Null: the source has no change it can show in the browser,
- * and those steps are not offered. `spec` is the task's current spec, for the replan path (a criteria revision is a new revision of this spec). Absent: the source
+ * and those steps are not offered. The browser apply path that produced one is gone (T1.4b), so the live server always sends null. `spec` is the task's current spec, for the replan path (a criteria revision is a new revision of this spec). Absent: the source
  * has none to give, as in the demo.
  */
 export const TaskAgentContextSchema = z.strictObject({
@@ -63,38 +63,3 @@ export const TaskContextSizeSchema = z.strictObject({
   inputChars: z.number().int().min(0),
 });
 export type TaskContextSize = z.infer<typeof TaskContextSizeSchema>;
-
-/** An accepted patch proposal (H5), as the server records it: ids and hashes. The apply worker picks it up on the task's next claim. */
-export const ProposalAcceptReceiptSchema = z.strictObject({
-  proposalId: Id, taskId: Id, revision: z.number().int().min(1), digest: z.string().regex(/^[0-9a-f]{64}$/), fileCount: z.number().int().min(1),
-  /** Where the proposal is now: waiting for the runner, being applied, applied, or failed (with why), or replaced. A repeated accept reads this; it never replays an old receipt. */
-  state: z.enum(['accepted', 'applying', 'applied', 'failed', 'superseded']),
-  round: z.number().int().min(1),
-  lastFailure: z.string().nullable(),
-  /** Demo data: nothing is applied and nothing is evidence. */
-  simulated: z.boolean(),
-});
-export type ProposalAcceptReceipt = z.infer<typeof ProposalAcceptReceiptSchema>;
-
-/**
- * A task's files at its base commit, for the patch agent (H5): read by the local runner with git and relayed by the server, which keeps nothing. Restricted tasks are
- * never served. `omitted` lists a path only when it is inside the task's scope.
- */
-export const TaskBaseFilesSchema = z.strictObject({
-  taskId: Id,
-  revision: z.number().int().min(1),
-  baseSha: z.string().min(1),
-  files: z.array(z.strictObject({ path: z.string().min(1), content: z.string() })),
-  omitted: z.array(z.strictObject({ path: z.string().min(1), reason: z.string().min(1) })),
-});
-export type TaskBaseFiles = z.infer<typeof TaskBaseFilesSchema>;
-
-/** What is under a task's allowed paths at its base (H5): paths and sizes only, capped at 500, for choosing which files the patch agent reads. Never for a restricted task. */
-export const TaskFileListingSchema = z.strictObject({
-  taskId: Id,
-  revision: z.number().int().min(1),
-  baseSha: z.string().min(1),
-  entries: z.array(z.strictObject({ path: z.string().min(1), size: z.number().int().min(0) })).max(500),
-  truncated: z.boolean(),
-});
-export type TaskFileListing = z.infer<typeof TaskFileListingSchema>;

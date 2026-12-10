@@ -43,6 +43,14 @@ describe('the activity feed', () => {
     expect(recentActivity(s, 7)[0]!.text).toBe('Pull request #9 was merged');
   });
 
+  it('orders tasks by when they entered their status, newest first, and keeps the snapshot\'s order for tasks entered at the same time', () => {
+    const s = snapshotOf({ tasks: [
+      task('a', { title: 'Add table', enteredStatusAt: iso(100) }), task('b', { title: 'Feedback API', enteredStatusAt: iso(100) }),
+      task('c', { title: 'List UI', enteredStatusAt: iso(20) }), task('d', { title: 'Search', enteredStatusAt: iso(100) }),
+    ] });
+    expect(recentActivity(s, 7).map((i) => i.id)).toEqual(['task:c', 'task:a', 'task:b', 'task:d']);
+  });
+
   it('says nothing when nothing was recorded', () => {
     expect(recentActivity(snapshotOf({}), 7)).toEqual([]);
   });

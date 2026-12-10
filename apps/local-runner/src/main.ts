@@ -51,7 +51,7 @@ async function main(): Promise<void> {
   if (cmd === 'run') {
     const { values } = parseArgs({ args: rest, options: { repo: { type: 'string', multiple: true }, poll: { type: 'string' }, slots: { type: 'string' } } });
     const slots = parseSlots(values.slots);
-    // Which coding workers this machine launches. Default `off`, the hackathon build: only the no-model apply worker, so no worker here calls a model API.
+    // Which coding workers this machine launches. Default `off`: no AI provider is connected, so no worker here calls a model API.
     const wiring = runnerWiring(process.env, cachedHarnessReport());
     const { codingWorkers } = wiring;
     const creds = await loadCredentials(stateDir);
@@ -64,7 +64,7 @@ async function main(): Promise<void> {
     const caps = await runtime.capabilities();
     if (caps.runtimeVersion === null) throw new Error('sbx is not available; install and sign in to Docker Sandboxes. There is no host-mode fallback.');
     log(`sbx ${caps.runtimeVersion}; ${Object.keys(repos).length} project source(s) configured; outbound connections only`);
-    log(codingWorkers === 'off' ? `coding workers off: accepted changes are applied with no model; Claude Code is ${CODING_WORKERS_OFF_LABEL.toLowerCase()}` : 'coding workers: Claude Code on (an integration outside Firebase AI Logic)');
+    log(codingWorkers === 'off' ? `coding workers off: ${CODING_WORKERS_OFF_LABEL.toLowerCase()}, so no task is started here` : 'coding workers: Claude Code on');
     // The owner's settings for this runner arrive with every claim and heartbeat; each request acknowledges the revision applied.
     const settings = new RunnerSettings(slots, log);
     const api = new HttpRunnerApi(creds.apiBaseUrl, creds.token, fetch, settings);
@@ -84,8 +84,6 @@ async function main(): Promise<void> {
       pollMs: Number(values.poll ?? 5000),
       // Probed on this machine's host. The CLI inside the sandbox image can differ; the init-event check is what proves the model that actually ran.
       harnessReport: wiring.harnessReport,
-      // Base files for the browser's patch agent, read with git at the task's base and relayed by the API.
-      fileRequestMs: 2_000,
       // Two by default, the pilot's coding limit. The server still decides: a one-slot placement mode simply gives the second slot nothing.
       slots,
       settings,

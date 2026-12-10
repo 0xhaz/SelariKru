@@ -101,13 +101,11 @@ describe('a task context for its agents (H4)', () => {
 });
 
 describe('fix round 1: a restricted predecessor locks its successors (H5 M4)', () => {
-  it('a task downstream of a restricted task is locked for routing, the relay and accept, as the claim judges it', async () => {
+  it('a task downstream of a restricted task is locked for routing, as the claim judges it', async () => {
     await seedTask(t.db, specFor('up', { classification: 'restricted' }), 'verified');
     await seedTask(t.db, specFor('down', { dependencies: [{ taskId: 'up', revision: 1, condition: 'artifact_verified' }], allowedPaths: ['src'] }));
     const route = await get(h.app, `/v1/projects/${PROJECT}/tasks/down/route`);
     expect(route.body.route.lock).toMatchObject({ label: 'restricted' });
-    expect((await post(h.app, `/v1/projects/${PROJECT}/tasks/down/files/list`, {})).body.error.code).toBe('files_restricted');
-    expect((await post(h.app, `/v1/projects/${PROJECT}/tasks/down/proposals/accept`, { idempotencyKey: 'k', proposal: {} })).body.error.code).toBe('proposal_restricted');
     const snap = await get(h.app, `/v1/projects/${PROJECT}/snapshot`);
     expect(snap.body.tasks.find((x: { taskId: string }) => x.taskId === 'down').route.lock).toMatchObject({ label: 'restricted' });
   });
@@ -129,12 +127,11 @@ describe('fix round 2: predecessor labels in one pass, failing closed without ab
 });
 
 describe('fix round 3: a restricted claim keeps a Local only task locked (H5)', () => {
-  it('a task with a restricted Brain source is locked on Local only, and its proposal is refused before it is read', async () => {
+  it('a task with a restricted Brain source is locked on Local only', async () => {
     await onboardingChoice('ONLY_ON_DEVICE');
     await seedTask(t.db, specFor('t1', { allowedPaths: ['src'] }));
     await brainSource('t1', 'restricted', ['local'], 'note:restricted-claim');
     expect((await get(h.app, `/v1/projects/${PROJECT}/tasks/t1/route`)).body.route).toMatchObject({ effective: 'ONLY_ON_DEVICE', lock: { label: 'restricted' } });
     expect((await get(h.app, `/v1/projects/${PROJECT}/tasks/t1/context?destination=local`)).body.task.classification).toBe('restricted');
-    expect((await post(h.app, `/v1/projects/${PROJECT}/tasks/t1/proposals/accept`, { idempotencyKey: 'k', proposal: {} })).body.error.code).toBe('proposal_restricted');
   });
 });

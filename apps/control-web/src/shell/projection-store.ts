@@ -216,12 +216,6 @@ export function createProjectionStore(options: { source: EngineeringDataSource |
       owner: source ? {
         ...(source.reviseTaskCriteria ? { reviseTaskCriteria: source.reviseTaskCriteria.bind(source) } : {}),
         ...(source.getTaskContextSize ? { getTaskContextSize: source.getTaskContextSize.bind(source) } : {}),
-        // H5: the accept path for a checked patch. An accept refuses to send while the session is not live, as a command does.
-        ...(source.acceptPatchProposal ? { acceptPatchProposal: async (p: string, proposal: Parameters<NonNullable<EngineeringDataSource['acceptPatchProposal']>>[1], key: string) => {
-          if (connectionOf(get()) !== 'live') throw new CommandNotSent();
-          return source.acceptPatchProposal!(p, proposal, key);
-        } } : {}),
-        ...(source.getProposalState ? { getProposalState: source.getProposalState.bind(source) } : {}),
         // H11: a delegation, sent only while the session is live, as a command is.
         ...(source.delegate ? { delegate: async (p: string, runId: string, request: Parameters<NonNullable<EngineeringDataSource['delegate']>>[2]) => {
           if (connectionOf(get()) !== 'live') throw new CommandNotSent();

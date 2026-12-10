@@ -5,7 +5,7 @@ import { and, eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { AppContext } from './app.ts';
-import { agentOutputGuard } from './apply.ts';
+import { agentOutputGuard } from './agent-output-guard.ts';
 import { AppError } from './errors.ts';
 import { ownerOf, parseBody } from './routes-owner.ts';
 import { fingerprint, idempotent, requireProject } from './store.ts';

@@ -19,7 +19,7 @@ export type WorkerActivity = (typeof WORKER_ACTIVITY)[number];
 export type WorkerHealth = (typeof WORKER_HEALTH)[number];
 
 export const ExecutionLocationSchema = z.enum(['local', 'cloud', 'unknown']);
-/** `none`: the worker makes no model call (the apply worker). */
+/** `none`: the worker made no model call (v1's removed apply worker; kept so v1 data still parses). */
 export const ModelRouteSchema = z.enum(['device', 'cloud', 'unknown', 'none']);
 export const ObservedSourceSchema = z.enum(['on_device', 'in_cloud', 'unknown']);
 
@@ -34,7 +34,7 @@ export const ModelCatalogViewSchema = z
     detail: z.string().nullable(),
     /** What a role with no assignment runs. Null: the project has no default. */
     projectDefault: ModelSelectionSchema.nullable().default(null),
-    /** Which coding workers this build launches. `off`, the hackathon build's default: only the no-model apply worker, so Claude Code is not used. */
+    /** Which coding workers this build launches. `off`, the default: no AI provider is connected, so no coding worker is assigned and tasks wait. */
     codingWorkers: z.enum(CODING_WORKERS).default(DEFAULT_CODING_WORKERS),
     providers: z.array(z.object({
       provider: Id, label: z.string().min(1), harnessVersion: z.string().nullable(),

@@ -65,7 +65,7 @@ export function WorkerDrawerHost({ look = null, workerId, tab, team, snapshot, d
     const attempt = w?.attemptId ? snapshot.attempts[w.attemptId] : undefined;
     const rec = row.assignment;
     const harness = rec ? snapshot.modelCatalog.providers.find((p) => p.provider === rec.provider) : undefined;
-    // The apply worker has no model: it says what it does (H5).
+    // A v1 apply attempt had no model, and is named neutrally (codingAgentLabel).
     const agent = rec ? codingAgentLabel(rec, harness) : 'Coding agent not recorded';
     const runtime = row.execution === 'local' ? 'Local sandbox' : row.execution === 'cloud' ? 'Cloud sandbox' : 'Runtime unknown';
     const running = attempt !== undefined && attempt.endedAt === null && attempt.outcome === 'running';

@@ -79,11 +79,9 @@ export const ERROR_CODES = [
   'task_spec_unreadable',
   /** A cloud context asked for a task whose route keeps its AI steps on the device. */
   'context_destination_refused',
-  /** Accepted patch proposals (H5): a restricted task's proposal (its content stays on the device); a proposal the server's checks refuse (the issue code is in details);
-   * a proposal with no route record of its patch call; a task that is not waiting to start; a proposal already accepted; no proposal for this apply attempt. */
-  'proposal_restricted', 'proposal_from_restricted_call', 'proposal_from_restricted_context', 'context_id_reused', 'proposal_refused', 'route_record_missing', 'task_not_applicable', 'proposal_already_accepted', 'no_proposal',
-  /** Base files for the patch agent: restricted tasks are never served; no runner with the project's checkout answered in time; no such file request. */
-  'files_restricted', 'files_unavailable', 'file_request_not_found', 'no_checkout', 'too_many_file_requests',
+  /** Browser agent output (H5): output from a call that read restricted data, or whose context the server cannot vouch for; a context id already used; output with no
+   * route record of its call. */
+  'proposal_from_restricted_call', 'proposal_from_restricted_context', 'context_id_reused', 'route_record_missing',
   /** H11: a worker name that cannot be used. */
   'name_empty', 'name_too_long', 'name_invalid', 'name_secret', 'name_taken',
   // H11 fix round 1: a Project Manager delegation bound to its call, and a worker role from the project's roles.

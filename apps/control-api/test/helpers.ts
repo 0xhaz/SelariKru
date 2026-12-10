@@ -35,7 +35,7 @@ export function testConfig(over: Partial<ControlApiConfig> = {}): ControlApiConf
     reclassificationGrantTtlSeconds: 86_400,
     nanoInputBudgetChars: 6000,
     expireLeasesIntervalMs: 1000,
-    // The tests written before H5 dispatch to Claude Code workers; the apply tests set `off`, the production default.
+    // The tests dispatch to Claude Code workers; `off`, the production default, assigns no coding worker (`no_ai_provider`).
     codingWorkers: 'claude_code',
     sse: { pollIntervalMs: 20, keepAliveMs: 5000 },
     ...over,

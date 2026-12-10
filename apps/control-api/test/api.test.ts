@@ -71,12 +71,8 @@ const OWNER_ROUTES: [string, string][] = [
   ['POST', `/v1/projects/${PROJECT}/tasks/t1/handover`],
   ['POST', `/v1/projects/${PROJECT}/tasks/t1/handover/decision`],
   ['GET', `/v1/projects/${PROJECT}/tasks/t1/handover/diff?checkpointId=a1&path=a1`],
-  ['POST', `/v1/projects/${PROJECT}/tasks/t1/proposals/accept`],
   ['POST', `/v1/projects/${PROJECT}/runs/run_a/delegations`],
   ['POST', `/v1/projects/${PROJECT}/runs/run_a/delegations/owner`],
-  ['GET', `/v1/projects/${PROJECT}/tasks/t1/proposals/a1`],
-  ['POST', `/v1/projects/${PROJECT}/tasks/t1/files`],
-  ['POST', `/v1/projects/${PROJECT}/tasks/t1/files/list`],
   ['GET', `/v1/projects/${PROJECT}/ai-checkpoints`],
   ['POST', `/v1/projects/${PROJECT}/ai-checkpoints`],
   ['POST', `/v1/projects/${PROJECT}/ai-checkpoints/a1/escalation`],
@@ -96,9 +92,6 @@ const RUNNER_ROUTES: [string, string][] = [
   ['POST', '/v1/runners/product/brief-proposal'],
   ['POST', '/v1/runners/checkpoint'],
   ['POST', '/v1/runners/checkpoint/fetch'],
-  ['POST', '/v1/runners/proposal/fetch'],
-  ['POST', '/v1/runners/files/poll'],
-  ['POST', '/v1/runners/files/answer'],
 ];
 const ENROLL: [string, string] = ['POST', '/v1/runners/enroll'];
 

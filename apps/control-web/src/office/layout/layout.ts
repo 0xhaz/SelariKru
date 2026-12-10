@@ -118,7 +118,7 @@ export interface OfficeLayout {
    * The way up (H7 fix): `foot` is the floor tile at the bottom of the stair, `top` the deck tile at its head, and `spots` where robots stand by
    * the uplink dish (one per worker, in tile coordinates; a negative row is on the roof). The roof is outside the walk grid, so a robot climbs in a straight line.
    */
-  roofWalk: { foot: Tile; top: Tile; spots: Tile[]; deviceSpots: Tile[]; cloudSpots: Tile[] };
+  roofWalk: { foot: Tile; top: Tile; spots: Tile[] };
   /** The rooftop's two inference boxes (round 4), in building px: ON THIS DEVICE on the left, CLOUD on the right. */
   roofBoxes: { device: PxRect; cloud: PxRect };
   /** Before H9 one rack per worker's sandbox. Always empty now. */
@@ -278,7 +278,7 @@ export function generateLayout(input: LayoutInput): OfficeLayout {
       const devLeft = Math.ceil((STAIR_X * TS + 28) / TS);
       const mid = Math.floor(W / 2) + Math.floor(STAIR_X / 2);
       const spots = (from: number, to: number): Tile[] => workers.map((_, i): Tile => [Math.min(to, from + (i % Math.max(1, to - from + 1))), -2]);
-      return { foot: [STAIR_X, TOP_Y] as Tile, top: [STAIR_X, -2] as Tile, spots: spots(devLeft + 1, mid - 2), deviceSpots: spots(devLeft + 1, mid - 2), cloudSpots: spots(mid + 1, W - 6) };
+      return { foot: [STAIR_X, TOP_Y] as Tile, top: [STAIR_X, -2] as Tile, spots: spots(devLeft + 1, mid - 2) };
     })(),
     roofBoxes: (() => {
       const left = STAIR_X * TS + 28;

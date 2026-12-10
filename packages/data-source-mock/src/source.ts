@@ -4,9 +4,9 @@ import {
   isoOf, projectionFromSnapshot, sequenceToCursor,
   isReverifiableReason,
   type AuthorizedTerminalRequest, type AuthorizedViewCommand, type ChangeRequestView, type Clock, type ModelAssignmentView, type ModelCatalogView, type CommandReceipt, type DataSourceError, type EngineeringDataSource, type NotDelivered, type ProjectViewEvent,
-  type ProjectViewSnapshot, type ProposalAcceptReceipt, type ProjectionState, type RunView, type ScopeAssessment, type SettingView, type TaskView, type BoundedAutonomy, type DelegationReceipt, type TerminalChannel, type TerminalControlChannel, type TerminalControlState, type TerminalState,
+  type ProjectViewSnapshot, type ProjectionState, type RunView, type ScopeAssessment, type SettingView, type TaskView, type BoundedAutonomy, type DelegationReceipt, type TerminalChannel, type TerminalControlChannel, type TerminalControlState, type TerminalState,
 } from '@selarikru/view-protocol';
-import { APPLY_MODEL, APPLY_PROVIDER, AiCheckpointSchema, effectiveRoutePolicy, escalationDecision, serverCheckpointRefusal, type AiCheckpoint, MAX_ATTEMPTS_CAP, canonicalJson, mapPmPlan, sha256Hex, checkDelegation, delegationOutputSha256, workerNameProblem, workerRoleOf, PROJECT_MANAGER_ROLE, RoutePolicyModeSchema, approvalUnavailableReason, strongerLabel, criterionDescription, isCloudCapable, SETTING_ENFORCER, type RouteRecord, type SettingChange } from '@selarikru/domain';
+import { AiCheckpointSchema, effectiveRoutePolicy, escalationDecision, serverCheckpointRefusal, type AiCheckpoint, MAX_ATTEMPTS_CAP, canonicalJson, mapPmPlan, sha256Hex, checkDelegation, delegationOutputSha256, workerNameProblem, workerRoleOf, PROJECT_MANAGER_ROLE, RoutePolicyModeSchema, approvalUnavailableReason, strongerLabel, criterionDescription, isCloudCapable, SETTING_ENFORCER, type RouteRecord, type SettingChange } from '@selarikru/domain';
 import type { VirtualClock } from './clock.ts';
 import { DEMO_CATALOG, FIXTURE_T0_MS, HUMAN, INTEGRATION, REAPER, SCHEDULER, scoped, type Fixture, type TaskSeed } from './builder.ts';
 import { buildDemoFixtures } from './fixtures.ts';
@@ -16,7 +16,7 @@ import { createDemoStack } from './stack.ts';
 import { createDemoSkills } from './skills.ts';
 import { createDemoProduct } from './product.ts';
 import { createDemoHandover } from './handover.ts';
-import { acceptDemoProposal, checkDestination, demoBaseFiles, demoFileListing, demoTaskContext, reviseDemoCriteria } from './agent-context.ts';
+import { checkDestination, demoTaskContext, reviseDemoCriteria } from './agent-context.ts';
 import { routeLockOf, routeRecordOf, runRouteDefaultOf, seededRouteRecords, seededRouteSettings, taskRouteOf, withRouteLocks, type FixtureRoutes } from './routes.ts';
 
 interface Subscriber {
@@ -56,7 +56,6 @@ interface Project {
   /** Criteria reworded by an accepted proposal, by task. Simulated. */
   readonly criteria: Map<string, { id: string; text: string }[]>;
   /** Proposals accepted in the demo, by proposal id, with the key that accepted them. Nothing is applied. */
-  readonly acceptedProposals: Map<string, { key: string; receipt: ProposalAcceptReceipt }>;
   /** As the server's backstop: the label of each served context, by context id, and the context each reported call names, by request id. Simulated. */
   readonly contextLabels: Map<string, string>;
   readonly reportContexts: Map<string, { taskId: string; contextId: string | null; locked: boolean }>;
@@ -83,14 +82,14 @@ export interface MockOptions {
   readonly isOffline?: () => boolean;
   /**
    * H9 fix round 1 (H1): coding workers on, with their catalog and the model each attempt records (`CLAUDE_DEMO` for dev `?demo&codingWorkers=claude_code`).
-   * Absent: the hackathon build, coding workers off: the apply harness only, and every attempt records the apply worker (no model).
+   * Absent: coding workers off, no AI provider connected: no harness is listed, and an attempt records no model.
    */
   readonly codingWorkers?: { readonly catalog: ModelCatalogView; readonly assignment: { readonly provider: string; readonly model: string } } | null;
 }
 
 /**
- * H9 fix round 1 (H1): a fixture's events for the build's coding-workers setting. Off: an attempt records the apply worker, whose model route is none, and a
- * benchmark trial pins nothing. On: the coding worker's model, as before.
+ * H9 fix round 1 (H1): a fixture's events for the build's coding-workers setting. Off (no AI provider connected): an attempt records no model and where its model
+ * calls went is unknown, and a benchmark trial pins nothing. On: the coding worker's model, as before.
  */
 function forCodingWorkers(events: readonly ProjectViewEvent[], on: MockOptions['codingWorkers']): ProjectViewEvent[] {
   return events.map((e) => {
@@ -105,7 +104,9 @@ function forCodingWorkers(events: readonly ProjectViewEvent[], on: MockOptions['
     const a = p['assignment'] as { source?: string } | undefined;
     if (e.type !== 'attempt.started' || !a) return e;
     if (on) return { ...e, payload: { ...p, assignment: { ...on.assignment, source: a.source } } };
-    return { ...e, payload: { ...p, modelRoute: 'none', assignment: { provider: APPLY_PROVIDER, model: APPLY_MODEL, source: 'role' } } };
+    const { assignment: _assignment, ...rest } = p;
+    void _assignment;
+    return { ...e, payload: { ...rest, modelRoute: 'unknown' } } as ProjectViewEvent;
   });
 }
 
@@ -173,7 +174,6 @@ export function createMockDataSource(options: MockOptions): MockDataSource {
       modelCatalog: fixture.modelCatalog ? (options.codingWorkers ? { ...fixture.modelCatalog, codingWorkers: options.codingWorkers.catalog.codingWorkers } : fixture.modelCatalog) : options.codingWorkers?.catalog ?? DEMO_CATALOG, modelAssignments: (fixture.modelAssignments ?? []).map((a) => ({ ...a, state: a.state ?? 'applied' as const })), assignmentRevisions: new Map((fixture.modelAssignments ?? []).map((a) => [`${a.scope}:${a.key}`, a.revision])),
       settings: fixture.routes ? seededRouteSettings(fixture.routes, isoOf(clock.nowMs() + fixture.startSec * 1000)) : [], cancels: new Map(), held: [], heldTasks: new Set(),
       criteria: new Map(),
-      acceptedProposals: new Map(),
       contextLabels: new Map(),
       reportContexts: new Map(),
       usedDelegations: new Map(),
@@ -990,47 +990,6 @@ export function createMockDataSource(options: MockOptions): MockDataSource {
       const planRevision = state.planRevision + 1;
       appendCommandEvent(p, t.runId, 'plan.accepted', { planRevision, taskIds: [t.taskId], acceptedFor: 'demo-operator', replanned: [t.taskId] }, { revisionStep: planRevision, system: true });
       return { planRevision, taskIds: [t.taskId], simulated: true };
-    },
-
-    /** The demo's base files for the patch agent. Simulated. */
-    async getTaskFiles(projectId, taskId) {
-      const p = project(projectId);
-      const t = p.state.snapshot.tasks[taskId];
-      if (!t) throw fail('unavailable', `no task ${taskId} in this project`);
-      return demoBaseFiles(contextState(p, t.runId), t);
-    },
-
-    /** A demo proposal as it is now: the demo has no runner, so an accepted one stays waiting. */
-    async getProposalState(projectId, _taskId, proposalId) {
-      return project(projectId).acceptedProposals.get(proposalId)?.receipt ?? null;
-    },
-
-    /** The demo's listing of a task's files. Simulated. */
-    async listTaskFiles(projectId, taskId) {
-      const p = project(projectId);
-      const t = p.state.snapshot.tasks[taskId];
-      if (!t) throw fail('unavailable', `no task ${taskId} in this project`);
-      return demoFileListing(contextState(p, t.runId), t);
-    },
-
-    /** The demo's accept: the server's checks and a simulated `proposal.accepted` with ids and hashes. The demo has no runner, so nothing is applied and the task has no new change. */
-    async acceptPatchProposal(projectId, proposal, idempotencyKey) {
-      const p = project(projectId);
-      const t = p.state.snapshot.tasks[proposal.taskId];
-      if (!t) throw fail('unavailable', `no task ${proposal.taskId} in this project`);
-      // As the server: the same key reads the proposal as it is now; another key for a proposal still waiting is refused (the demo has no runner, so it never fails).
-      const prior = p.acceptedProposals.get(proposal.proposalId);
-      if (prior && prior.key === idempotencyKey) return prior.receipt;
-      if (prior) throw fail('unavailable', 'proposal_already_accepted: this proposal is already waiting for the runner');
-      const receipt = acceptDemoProposal(contextState(p, t.runId), t, proposal);
-      // The server's backstop, mirrored: the call that produced it must be recorded, not locked, and its served context no stronger than internal.
-      const call = p.reportContexts.get(proposal.routeRecordId);
-      if (call?.locked) throw fail('unavailable', 'proposal_from_restricted_call: Restricted work is applied by the local runner on this device');
-      const servedLabel = call?.contextId ? p.contextLabels.get(call.contextId) : undefined;
-      if (!call || call.taskId !== t.taskId || servedLabel === undefined || !['public', 'internal'].includes(servedLabel)) throw fail('unavailable', 'proposal_from_restricted_context: this came from a call whose context held restricted data, or whose context the demo cannot vouch for');
-      p.acceptedProposals.set(proposal.proposalId, { key: idempotencyKey, receipt });
-      appendCommandEvent(p, t.taskId, 'proposal.accepted', { proposalId: receipt.proposalId, routeRecordId: proposal.routeRecordId, revision: t.revision, baseSha: proposal.baseSha, digest: receipt.digest, fileCount: receipt.fileCount }, { revisionStep: 0 });
-      return receipt;
     },
 
     async getRunFailures(projectId, runId) {

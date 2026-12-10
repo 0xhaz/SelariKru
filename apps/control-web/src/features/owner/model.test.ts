@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  acceptBlocker, acceptRoundFor, patchAcceptBlocker, patchAcceptRefusal, patchReceiptText, proposalAttribution, refusalText, replanConfirm, revisionRefusal,
+  acceptBlocker, proposalAttribution, refusalText, replanConfirm, revisionRefusal,
 } from './model.ts';
 
 describe('refusals in plain words', () => {
@@ -53,51 +53,6 @@ describe('accepting criteria through the replan path', () => {
     expect(new Set(['plan_invalid', 'path_not_allowed', 'criteria_not_covered', 'roles_not_covered', 'plan_over_run_budget', 'policy_denied'].map((c) => revisionRefusal(`${c}: x`))).size).toBe(6);
     expect(revisionRefusal('something odd')).toMatch(/not recorded/i);
     expect(revisionRefusal('something odd')).not.toMatch(/safe|will work/i);
-  });
-});
-
-describe('accepting a patch for the apply worker (H5)', () => {
-  const base = { status: 'ready' as const, locked: false, canAccept: true, live: true, recorded: true, checked: true };
-  it('says why Accept and apply is off, restricted first', () => {
-    expect(patchAcceptBlocker(base)).toBeNull();
-    expect(patchAcceptBlocker({ ...base, locked: true })).toBe('Restricted work is applied by the local runner on this device. This proposal stays here and is not sent.');
-    expect(patchAcceptBlocker({ ...base, recorded: false })).toMatch(/not recorded/);
-    expect(patchAcceptBlocker({ ...base, status: 'verified' })).toMatch(/A verified task is not waiting to start/);
-    expect(patchAcceptBlocker({ ...base, canAccept: false })).toMatch(/cannot apply/);
-    expect(patchAcceptBlocker({ ...base, live: false })).toMatch(/live/);
-  });
-
-  it('reads each refusal in its own words, and the fallback promises no retry', () => {
-    expect(patchAcceptRefusal('proposal_restricted: x')).toBe('Restricted work is applied by the local runner on this device. Nothing was sent.');
-    expect(patchAcceptRefusal('proposal_refused: the proposal did not pass the server\'s checks: base_mismatch')).toMatch(/base commit/);
-    expect(patchAcceptRefusal('route_record_missing: x')).toMatch(/where this call ran/);
-    expect(patchAcceptRefusal('task_not_applicable: x')).toMatch(/not waiting to start/);
-    expect(patchAcceptRefusal('stale_revision: x')).toMatch(/newer revision/);
-    expect(patchAcceptRefusal('something else')).toBe('The change was not accepted.');
-  });
-});
-
-describe('what an accept says, by where the proposal is now (I1, M3)', () => {
-  const r = (state: string, over: Record<string, unknown> = {}) => ({ proposalId: 'p', taskId: 't', revision: 1, digest: 'a'.repeat(64), fileCount: 2, state, round: 1, lastFailure: null, simulated: false, ...over }) as never;
-  it('a failed apply says why and offers to accept again; a waiting or applied one says so and offers nothing', () => {
-    expect(patchReceiptText(r('failed', { lastFailure: 'tests_failed: pnpm run test exited with code 1' }))).toEqual({ text: 'The last apply failed: tests failed (pnpm run test exited with code 1). Accept again to retry.', again: true });
-    expect(patchReceiptText(r('superseded'))).toMatchObject({ again: true });
-    expect(patchReceiptText(r('accepted'))).toEqual({ text: 'Accepted: 2 files. The task waits for the runner, which applies them with no model, then builds, tests and verifies the result.', again: false });
-    expect(patchReceiptText(r('accepted', { round: 2 }))).toMatchObject({ text: expect.stringMatching(/^Accepted again \(round 2\)/) });
-    expect(patchReceiptText(r('applying'))).toMatchObject({ text: 'The runner is applying it now.', again: false });
-    expect(patchReceiptText(r('applied'))).toMatchObject({ again: false });
-    expect(patchReceiptText(r('accepted', { simulated: true }))).toMatchObject({ text: expect.stringMatching(/^Accepted in the demo: 2 files/) });
-  });
-});
-
-describe('the accept round comes from the server (m6)', () => {
-  const r = (state: string, round: number) => ({ proposalId: 'p', taskId: 't', revision: 1, digest: 'a'.repeat(64), fileCount: 1, state, round, lastFailure: null, simulated: false }) as never;
-  it('a first accept is round 1; accepting again after a failure or a replacement is the next round; anything else reads the current round', () => {
-    expect(acceptRoundFor(null)).toBe(1);
-    expect(acceptRoundFor(r('failed', 2))).toBe(3);
-    expect(acceptRoundFor(r('superseded', 1))).toBe(2);
-    expect(acceptRoundFor(r('accepted', 2))).toBe(2);
-    expect(acceptRoundFor(r('applying', 1))).toBe(1);
   });
 });
 

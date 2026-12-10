@@ -51,6 +51,31 @@ function run(state: ProjectionState, script: Array<[EventType, number, Partial<P
 const STARTED: [EventType, number, Partial<ProjectViewEvent>] = ['attempt.started', 3, { attemptId: 'a1', payload: { fence: 1, attemptNumber: 1, runnerId: 'runner_a', location: 'local', modelRoute: 'cloud' }, actor: SCHED }];
 const running = (): ProjectionState => run(base(), [['task.ready', 2, { payload: { reason: 'dependencies_satisfied' } }], STARTED, ['placement.decided', 3, { attemptId: 'a1', payload: { target: 'local' } }]]);
 
+describe('v1 data from the removed apply path still parses and projects (ruling R3)', () => {
+  it('a v1 `proposal.accepted` event and a v1 apply attempt (selarikru/apply-proposal, source proposal, route none) fold into a snapshot that parses', () => {
+    const start = base();
+    const ready = applyEvent(start, nx(start, 'task.ready', 1)) as { outcome: 'applied'; state: ProjectionState };
+    const accepted = nx(ready.state, 'proposal.accepted', 2, { actor: HUMAN, payload: { proposalId: 'req_1', routeRecordId: 'req_1', baseSha: 'c'.repeat(40), digest: 'a'.repeat(64), fileCount: 1 } });
+    expect(ProjectViewEventSchema.safeParse(accepted).success).toBe(true);
+    expect(checkEventAuthority(accepted).ok).toBe(true);
+    const s1 = applyEvent(ready.state, accepted);
+    expect(s1.outcome).toBe('applied');
+    const afterAccept = (s1 as { state: ProjectionState }).state;
+    expect(afterAccept.snapshot.tasks['t1']!.status).toBe(ready.state.snapshot.tasks['t1']!.status);
+    const started = nx(afterAccept, 'attempt.started', 3, {
+      attemptId: 'a1', actor: SCHED,
+      payload: { fence: 1, attemptNumber: 1, runnerId: 'runner_a', location: 'local', reservationId: 'res_1', amountUsd: 0, modelRoute: 'none', assignment: { provider: 'selarikru', model: 'apply-proposal', source: 'proposal' } },
+    });
+    expect(ProjectViewEventSchema.safeParse(started).success).toBe(true);
+    const s2 = applyEvent(afterAccept, started);
+    expect(s2.outcome).toBe('applied');
+    const snap = (s2 as { state: ProjectionState }).state.snapshot;
+    expect(snap.attempts['a1']!.assignment).toEqual({ provider: 'selarikru', model: 'apply-proposal', source: 'proposal' });
+    expect(snap.workers['runner_a']).toMatchObject({ modelRoute: 'none', assignment: { provider: 'selarikru', model: 'apply-proposal', source: 'proposal' } });
+    expect(ProjectViewSnapshotSchema.safeParse(snap).success).toBe(true);
+  });
+});
+
 describe('reducers', () => {
   it('reducers are pure and deduplicate by event ID', () => {
     const start = base();

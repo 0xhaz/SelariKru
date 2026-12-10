@@ -4,8 +4,8 @@ import { DEFAULT_HARNESSES, type RunnerHarness } from './attempt.ts';
 import { harnessReportFor } from './loop.ts';
 
 /**
- * What the runner binary launches, from its environment. `SELARIKRU_CODING_WORKERS` absent or empty is `off`, the hackathon build: no model harness is registered or
- * probed, and only the no-model apply worker is reported. Anything but `off` or `claude_code` stops startup.
+ * What the runner binary launches, from its environment. `SELARIKRU_CODING_WORKERS` absent or empty is `off`: no model harness is registered, probed or
+ * reported, so no AI provider is connected. Anything but `off` or `claude_code` stops startup.
  */
 export function runnerWiring(env: Readonly<Record<string, string | undefined>>, probe: () => Promise<readonly RunnerHarnessReport[]>): {
   readonly codingWorkers: CodingWorkers;

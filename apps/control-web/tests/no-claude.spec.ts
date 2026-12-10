@@ -1,6 +1,6 @@
 /**
  * H9 fix round 1 (H1): with coding workers off (the hackathon build, and so the demo and the hosted demo), nothing on screen says Claude, Anthropic or Codex
- * does the work. Accepted changes are applied with no model, and no AI provider is connected. The one Settings line about the switched-off integrations is
+ * does the work. No AI provider is connected, so no model is recorded. The one Settings line about the switched-off integrations is
  * the only mention allowed.
  */
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
@@ -27,9 +27,10 @@ for (const fixture of ['feature-delivery', 'healthy-parallel-work', 'benchmark-t
       await expect.poll(() => page.evaluate(() => document.body.innerText.length)).toBeGreaterThan(200);
       expect((await words(page)).match(BANNED), `${fixture} ${hash}`).toBeNull();
     }
-    // An apply assignment is listed like any other: the worker cards show its recorded model (T1.4b removes these fixtures).
+    // No AI provider: the worker cards say no model was recorded, and nothing names the removed apply worker (T1.4b).
     await page.goto(`/?demo&fixture=${fixture}#/office`);
-    await expect(page.getByTestId('team-panel-model').first()).toContainText('apply-proposal');
+    await expect(page.getByTestId('team-panel-model').first()).toContainText('Model not recorded');
+    expect(await words(page)).not.toMatch(/apply-proposal|Applies accepted changes/);
     await page.goto(`/?demo&fixture=${fixture}#/team`);
     await expect(page.getByRole('heading', { name: 'Team', level: 1 })).toBeVisible();
     await expect(page.getByLabel('Provider', { exact: true })).toHaveCount(0);
@@ -38,7 +39,7 @@ for (const fixture of ['feature-delivery', 'healthy-parallel-work', 'benchmark-t
     await page.getByTestId('team-panel-row').first().click();
     const drawer = page.getByTestId('worker-drawer');
     await expect(drawer).toBeVisible();
-    await expect(drawer).toContainText('Applies accepted changes');
+    await expect(drawer).toContainText('Coding agent not recorded');
     for (const tab of await drawer.getByRole('tab').allTextContents()) {
       await drawer.getByRole('tab', { name: tab }).click();
       expect((await words(page)).match(BANNED), `${fixture} drawer ${tab}`).toBeNull();

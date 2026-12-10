@@ -8,7 +8,7 @@ import {
   AcceptReducedScopeRequestSchema, ApprovalResolveRequestSchema, ClientReportSchema, CreateRunRequestSchema, ModelAssignmentRequestSchema, PlanRevisionRequestSchema, ReverifyRunRequestSchema, TaskCommandRequestSchema,
   redactSecrets, type BudgetStatus,
 } from '@selarikru/protocol';
-import { appliedProposalFor, assignmentRevision, closeHandovers, catalogView, loadModelAssignments, loadRecentRunnerReports, loadRunEvidence, validateSelection, acceptanceCovers, assessRunScope, modelOverRunBudget, planCapMicros, leaseHealth, loadAcceptedReducedScope, notDeliveredHash, reducedScopeContext, leaveReviewForPlan, lockBeforeRunRow, lockStaleCandidate, lockPartsForClaims, releaseTaskClaims, retireStaleCandidate, reverifyRun, type AcceptedReducedScope, type ReverifyOutcome, type StaleCandidate } from '@selarikru/workflow';
+import { assignmentRevision, closeHandovers, catalogView, loadModelAssignments, loadRecentRunnerReports, loadRunEvidence, validateSelection, acceptanceCovers, assessRunScope, modelOverRunBudget, planCapMicros, leaseHealth, loadAcceptedReducedScope, notDeliveredHash, reducedScopeContext, leaveReviewForPlan, lockBeforeRunRow, lockStaleCandidate, lockPartsForClaims, releaseTaskClaims, retireStaleCandidate, reverifyRun, type AcceptedReducedScope, type ReverifyOutcome, type StaleCandidate } from '@selarikru/workflow';
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { z } from 'zod';
@@ -16,7 +16,7 @@ import type { AppContext } from './app.ts';
 import { AppError, invalidRequest, staleRevision } from './errors.ts';
 import { assertRunAllowed, onboardingPlanSettings, recordedBudgetCeiling } from './routes-onboarding.ts';
 import { assignmentState, boundedAutonomy, bumpConfigRevision, eventRunFor, loadSettingsView } from './settings.ts';
-import { agentOutputGuard } from './apply.ts';
+import { agentOutputGuard } from './agent-output-guard.ts';
 import { inheritedLabelsFor, loadProjectRouteInputs, loadRouteHistory, loadTaskRoute, taskRouteView } from './route-policy.ts';
 import { skillRunnerWaits } from './skills.ts';
 import { serveBundle } from './brain.ts';
@@ -594,18 +594,15 @@ export function registerOwnerRoutes(app: FastifyInstance, ctx: AppContext): void
       throw new AppError(409, 'context_destination_refused', 'this task\'s route keeps its AI steps on the device, so no cloud context is served', { effective: mode, locked: task.lock !== null });
     }
     const bundle = await serveBundle(db, { tenantId: config.tenantId, projectId, spec, destination, streamable: destination === 'cloud' });
-    // The task's change (H5): the accepted proposal its apply attempt applied and published as a change set. The runner checked that the published change set is
-    // exactly these results, so this diff is that change. Never for a restricted task: its proposals never reach the server.
-    const applied = task.lock === null ? await appliedProposalFor(db, { tenantId: config.tenantId, projectId, taskId }, task.revision) : null;
-    const change = applied !== null && applied.ended && applied.changeManifestSha256 !== null ? { diff: applied.diff, paths: applied.paths } : null;
-    return { projectId, taskId, task, spec, destination, bundle, change };
+    // The browser apply path is gone (T1.4b), so the server has no change it can show here: the steps that read one are not offered.
+    return { projectId, taskId, task, spec, destination, bundle };
   }
 
   app.get('/v1/projects/:id/tasks/:taskId/context', auth, async (req) => {
-    const { projectId, taskId, task, spec, destination, bundle, change } = await agentContext(req);
+    const { projectId, taskId, task, spec, destination, bundle } = await agentContext(req);
     const classification = task.labels.reduce<string>((acc, l) => strongerLabel(acc, l), 'public');
     // H5 fix rounds 4 and 5: a GET that records, on purpose. What this context holds is kept under the id the browser sends and later reports with its route record:
-    // ids and a label only, pruned after 7 days unless an accept is waiting (`pruneAgentContexts`). An accept, an agent criteria revision and an agent PR body are
+    // ids and a label only, pruned after 7 days (`pruneAgentContexts`). An agent criteria revision, a PM plan or delegation and an agent PR body are
     // judged by it, whatever the browser says about its own lock. No id: nothing recorded, and nothing it led to is accepted. An id already recorded for another task,
     // destination or revision is refused, and reading it again only ever keeps the stronger label, so a clean read cannot launder a restricted one.
     const contextId = (req.query as { contextId?: unknown }).contextId;
@@ -625,16 +622,15 @@ export function registerOwnerRoutes(app: FastifyInstance, ctx: AppContext): void
     return {
       taskId, revision: task.revision, runId: task.runId, planRevision: run?.planRevision ?? 0, destination,
       task: { title: spec.title, description: spec.description ?? null, criteria: (spec.criteria ?? []).map((c) => ({ id: c.id, text: c.text })), allowedPaths: [...spec.allowedPaths], classification },
-      // Each changed path takes the task's label: the change was proposed from the task's own files.
-      bundle, change: change === null ? null : { diff: change.diff, files: change.paths.map((path) => ({ path, classification })) }, spec, simulated: false,
+      bundle, change: null, spec, simulated: false,
     };
   });
 
   // The same read, as counts only: what a step's suggestion and the offered actions need, without sending the task's text or bundle to the tab.
   app.get('/v1/projects/:id/tasks/:taskId/context-size', auth, async (req) => {
-    const { taskId, spec, destination, bundle, change } = await agentContext(req);
+    const { taskId, spec, destination, bundle } = await agentContext(req);
     const inputChars = spec.title.length + (spec.description?.length ?? 0) + (spec.criteria ?? []).reduce((n, c) => n + c.text.length, 0) + bundle.claims.reduce((n, c) => n + c.text.length + c.heading.length, 0);
-    return { taskId, destination, hasChange: change !== null, inputChars };
+    return { taskId, destination, hasChange: false, inputChars };
   });
 
   // ---- approvals ---------------------------------------------------------------------------------------------

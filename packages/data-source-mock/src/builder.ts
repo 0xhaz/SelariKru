@@ -1,4 +1,4 @@
-import { APPLY_HARNESS_VERSION, APPLY_MODEL, APPLY_PROVIDER, type Actor, type EventType } from '@selarikru/domain';
+import type { Actor, EventType } from '@selarikru/domain';
 import type { AssistantView, ChangeRequestView, ModelAssignmentView, ModelCatalogView, ProjectViewEvent, UsageEntry, UsageFigure } from '@selarikru/view-protocol';
 import { mulberry32, seededId } from './prng.ts';
 import type { FixtureRoutes } from './routes.ts';
@@ -89,19 +89,18 @@ export interface Fixture {
 }
 
 /**
- * H9 fix round 1 (H1): the hackathon build's catalog, coding workers off. The runners report only SelariKru's apply harness, which applies an accepted change
- * with no model; every AI step runs in the browser through Firebase AI Logic. The Claude catalog is in claude.ts, for dev `?demo&codingWorkers=claude_code` only.
+ * H9 fix round 1 (H1): the demo's catalog by default, coding workers off: no AI provider is connected, so the runners report no harness. The Claude catalog is in
+ * claude.ts, for dev `?demo&codingWorkers=claude_code` only.
  */
 export const DEMO_CATALOG: ModelCatalogView = {
-  status: 'detected', detail: null, projectDefault: { provider: APPLY_PROVIDER, model: APPLY_MODEL }, codingWorkers: 'off',
-  providers: [{
-    provider: APPLY_PROVIDER, label: 'SelariKru apply worker', harnessVersion: APPLY_HARNESS_VERSION,
-    models: [{ modelId: APPLY_MODEL, label: 'Applies accepted changes (no model)', route: 'none', allowedByPolicy: true, policyReason: null }],
-  }],
+  status: 'none', detail: 'No AI provider connected. Settings › Providers.', projectDefault: null, codingWorkers: 'off', providers: [],
 };
 
-/** What every demo attempt records: the apply worker. With coding workers on, the mock records the coding worker's model instead (MockOptions.codingWorkers). */
-export const DEMO_ASSIGNMENT = { provider: APPLY_PROVIDER, model: APPLY_MODEL } as const;
+/**
+ * A placeholder for the model a demo attempt records. The mock never shows it: with coding workers on it records the coding worker's model instead, and with them
+ * off (the default) it drops it from every attempt (`forCodingWorkers`), so the demo names no provider and the hosted bundle carries no model id.
+ */
+export const DEMO_ASSIGNMENT = { provider: 'demo', model: 'demo-model' } as const;
 
 /** Ids are namespaced per fixture so a command or terminal request can only ever match one project. */
 export const scoped = (fixtureId: FixtureId, local: string): string => `${fixtureId}.${local}`;

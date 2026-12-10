@@ -115,7 +115,7 @@ export const EVENT_ACTOR_ALLOWLIST: Readonly<Partial<Record<EventType, readonly 
    * browser. Modes, the observed source, fallback, model id, timing and validation only: never prompt or output text.
    */
   'inference.reported': [H],
-  /** The owner accepted a patch proposal for a task: ids and hashes only (proposal, route record, base, results digest, file count), never content. Human only. */
+  /** Legacy (v1, removed apply path): the owner accepted a patch proposal for a task, ids and hashes only. Nothing emits it now; kept so v1 events still parse. Human only. */
   'proposal.accepted': [H],
   /**
    * H11: a task revision was assigned to a worker under the accepted plan revision that authorised it. The Project Manager agent (`agent:pm`) within the plan, or

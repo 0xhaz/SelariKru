@@ -415,7 +415,7 @@ function projectTask(snap: ProjectViewSnapshot, e: ProjectViewEvent): Projected 
     case 'handover.decided':
       return commit(task);
 
-    // An accepted patch proposal is ids and hashes: the apply attempt it queues arrives as `attempt.started`.
+    // Legacy (v1's removed apply path): an accepted patch proposal, ids and hashes only. Nothing emits it now; v1 events still fold, as a no-op.
     case 'proposal.accepted':
       return commit(task);
 

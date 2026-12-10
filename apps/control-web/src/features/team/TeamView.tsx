@@ -120,7 +120,7 @@ function Toolbar({ sort, onSort, filter, onFilter, roles, runs, providers, shown
           <option value="unknown">Unknown</option>
         </select>
       </div>
-      {/* H9 fix round 1 (H1): with coding workers off every worker is the apply worker, so there is no provider to filter by. */}
+      {/* H9 fix round 1 (H1): with coding workers off no AI provider is connected, so there is no provider to filter by. */}
       {showProvider ? <div>
         <label htmlFor="team-provider" className="mb-1 block text-sm text-muted">Provider</label>
         <select id="team-provider" className={selectClass} value={filter.provider} onChange={(e) => onFilter({ ...filter, provider: e.target.value })}>

@@ -61,7 +61,7 @@ describe('the pull request route through startServer', () => {
 });
 
 describe('coding workers through startServer (H5/H6)', () => {
-  it('the documented environment, with no SELARIKRU_CODING_WORKERS, dispatches no model worker: a ready task waits for an accepted proposal', async () => {
+  it('the documented environment, with no SELARIKRU_CODING_WORKERS, assigns no coding worker: a ready task waits for an AI provider', async () => {
     await resetDb(t.db);
     const config = loadConfigFromEnv({
       SELARIKRU_TENANT_ID: TENANT, SELARIKRU_OWNER_UID: 'owner_uid_1', FIREBASE_PROJECT_ID: 'selarikru', SELARIKRU_API_PORT: '0', SELARIKRU_MAX_CONCURRENT_TOTAL: '2', SELARIKRU_ATTEMPT_TIMEOUT_SECONDS: '1800',
@@ -76,7 +76,7 @@ describe('coding workers through startServer (H5/H6)', () => {
       const enrolled = await json('/v1/runners/enroll', { harnesses: TEST_RUNNER_REPORT }, code['pairingCode']);
       const claim = await json('/v1/runners/claim', { harnesses: TEST_RUNNER_REPORT, projects: ['proj_a'] }, enrolled['token']);
       expect(claim['lease']).toBeNull();
-      expect(claim['skipped']).toEqual([{ taskId: 't1', reason: 'awaiting_accepted_proposal' }]);
+      expect(claim['skipped']).toEqual([{ taskId: 't1', reason: 'no_ai_provider' }]);
     } finally {
       await server.stop();
       // The enrolment's harness report would read as an installed harness to the tests after this one.

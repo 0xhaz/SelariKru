@@ -46,7 +46,7 @@ export const ControlApiConfigSchema = z
     /** The device model's input budget, in characters, that the route suggestion measures a task's estimated input against. Default `DEFAULT_NANO_INPUT_BUDGET_CHARS`. */
     nanoInputBudgetChars: posInt.default(DEFAULT_NANO_INPUT_BUDGET_CHARS),
     expireLeasesIntervalMs: posInt,
-    /** Which coding workers are dispatched to. Default `off`, the hackathon build: only the no-model apply worker, so no worker calls a model API. */
+    /** Which coding workers are dispatched to. Default `off`: no AI provider is connected, so no coding worker is assigned and tasks wait (`no_ai_provider`). */
     codingWorkers: z.enum(CODING_WORKERS).default(DEFAULT_CODING_WORKERS),
     sse: z.object({ pollIntervalMs: posInt, keepAliveMs: posInt }).strict(),
   })

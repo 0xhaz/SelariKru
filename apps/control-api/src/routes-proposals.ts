@@ -8,7 +8,7 @@ import type { AppContext } from './app.ts';
 import { AppError } from './errors.ts';
 import { proposalContentSha256, reviewPlanProposal, toPlanReviewAppError, ProjectPlanConfigSchema, type VerifiedGrant } from './proposals.ts';
 import { derivePmPlanSpecs, pmPlanHash } from './pm-plan.ts';
-import { agentOutputGuard } from './apply.ts';
+import { agentOutputGuard } from './agent-output-guard.ts';
 import { onboardingPlanSettings } from './routes-onboarding.ts';
 import { parseBody } from './routes-owner.ts';
 import { newId, requireProject, requireRun } from './store.ts';

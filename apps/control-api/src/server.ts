@@ -12,7 +12,7 @@ import { createGitProbes, ghRepoAccess, type ReadinessProbes } from './onboardin
 import { loadPlanConfigFile } from './proposals.ts';
 import type { TokenVerifier } from './auth.ts';
 import { ConfigError, type ControlApiConfig } from './config.ts';
-import { pruneAgentContexts } from './apply.ts';
+import { pruneAgentContexts } from './agent-output-guard.ts';
 import { startLeaseExpiryDriver } from './expire.ts';
 import { refreshBrains } from './brain.ts';
 import { finishCancelledRuns, settlePendingSettings } from './settings.ts';
