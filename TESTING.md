@@ -2,7 +2,7 @@
 
 SelariKru plans and runs AI coding work. A local runner builds and verifies changes. SelariKru v2 connects your own AI provider (Claude Code, then Codex CLI) in a later release; until then AI actions show "No AI provider connected".
 
-There are two ways to try it. The hosted demo needs only a browser. The local stack needs Node, pnpm and Docker.
+There are two ways to try it. The hosted demo needs only a browser. The local stack needs Node, pnpm, Docker and the Firebase CLI.
 
 ## 1. The hosted demo
 
@@ -15,7 +15,7 @@ Some things to know before you start:
 
 ## 2. The full local stack
 
-You need Node 24, pnpm 9 and Docker. Copy `.env.example` to `.env` (repository root), and `apps/control-web/.env.example` to `apps/control-web/.env.local`. Each file lists the variable **names** only. Fill in your own values, and never commit them.
+You need Node 24, pnpm 9, Docker and the Firebase CLI (it runs the Auth Emulator). Copy `.env.example` to `.env` (repository root); it lists the variable **names** only. Fill in your own values, and never commit them. `apps/control-web/.env.local` (from `apps/control-web/.env.example`) is optional: it is only for signing in against a real Firebase project.
 
 **From any terminal:** `npx github:0xhaz/SelariKru`. It clones the repository into `./SelariKru`, installs it, and on the first run offers to take a Firebase web config (Firebase console › Project settings › Your apps). It is only needed to sign in against a real Firebase project, so press Enter to skip: local runs use the Auth Emulator. It writes the two env files and sets up a local Feedback Board project (a git repository under `.local/starter/`, with GitHub off). Then it runs `pnpm start`. Sign in with `owner@selarikru.invalid` / `real-run-local-only-password` (Auth Emulator only). Run it again from the same folder to start next time.
 

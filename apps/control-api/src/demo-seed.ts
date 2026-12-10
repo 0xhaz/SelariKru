@@ -12,7 +12,7 @@ try {
   const raw = process.env['SELARIKRU_DEMO_BUDGET_LIMIT_USD'];
   const budgetLimitUsd = raw === undefined || raw === '' ? DEMO.budgetLimitUsd : Number(raw);
   if (!Number.isFinite(budgetLimitUsd) || budgetLimitUsd < 0) throw new Error('SELARIKRU_DEMO_BUDGET_LIMIT_USD must be a number >= 0');
-  await ensureEmulatorAccount(host, process.env['FIREBASE_PROJECT_ID'] ?? 'demo-selarikru');
+  await ensureEmulatorAccount(host, process.env['FIREBASE_PROJECT_ID'] || 'demo-selarikru');
   const { db, close } = createDb(url, { max: 1 });
   const { created } = await seedDemo(db, { tenantId, budgetLimitUsd });
   await close();

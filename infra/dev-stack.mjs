@@ -39,6 +39,8 @@ const dev = {
   SELARIKRU_EXPIRE_LEASES_INTERVAL_MS: '5000',
 };
 for (const [k, v] of Object.entries(dev)) env[k] ??= v;
+// An empty project ID (copied from .env.example) also falls back to the offline demo project.
+env.FIREBASE_PROJECT_ID ||= dev.FIREBASE_PROJECT_ID;
 
 // The assembly and verification drivers run by default. They need a source repository and an artifact directory on this machine.
 // The artifact directory matches the runner's default (`@selarikru/artifacts` resolveArtifactDir), so workers' change sets reach the verifier with no extra step.

@@ -4,7 +4,7 @@
 
 SelariKru v2 connects your own AI provider (Claude Code, then Codex CLI) in a later release; until then AI actions show "No AI provider connected".
 
-You give the Project Manager your rough notes. The PM hands each task to a frontend or backend worker. Every change a worker proposes is applied, built and tested by a local runner on your computer, which uses no model, and each verified change arrives as a draft pull request on GitHub.
+You give the Project Manager your rough notes. The PM hands each task to a frontend or backend worker. A local runner on your computer builds and tests each change, and each verified change arrives as a draft pull request on GitHub.
 
 - **Try it:** <https://selarikru.web.app>. This is a hosted demo on demo data, with no AI calls.
 - **Run it yourself:** `npx github:0xhaz/SelariKru` (see [Getting started](#getting-started)).
@@ -15,7 +15,7 @@ You give the Project Manager your rough notes. The PM hands each task to a front
 
 ## Why it exists
 
-- **A person stays in charge.** Nothing is merged for you. You approve the brief, accept the plan, review each diff, and merge the draft PR yourself.
+- **A person stays in charge.** Nothing is merged for you. You accept the plan, review each diff, and merge the draft PR yourself.
 
 The audience is a solo developer or a small product team building a real web app, who wants AI help without giving up control of their data, their budget or their main branch.
 
@@ -53,7 +53,7 @@ flowchart LR
 **What runs where:**
 - **Firebase** provides sign-in (Firebase Authentication, with the Auth Emulator for local runs) and Hosting for the hosted demo.
 - **The control API** is a TypeScript HTTP server over PostgreSQL. PostgreSQL is the only source of truth for tasks, claims, leases and budgets. There's no in-memory scheduler.
-- **The local runner** pairs with the API once, then only makes outbound connections. It claims an accepted change, applies it in a Docker sandbox, runs the project's build and tests, and has the verifier check them. **It calls no model.** A verified change is pushed to a branch and opened as a draft PR. Nothing in the code can merge.
+- **The local runner** pairs with the API once, then only makes outbound connections. It runs the project's build and tests in a Docker sandbox and has the verifier check them. With `SELARIKRU_CODING_WORKERS=off` (the default) it runs no model, and tasks wait with "No AI provider connected"; with `claude_code` it runs Claude Code in the sandbox under your own sign-in. A verified change is pushed to a branch and opened as a draft PR. Nothing in the code can merge.
 - **The hosted demo** at selarikru.web.app is the same web app built on demo data: a fixed, simulated project with no server and no sign-in.
 
 ---
@@ -61,7 +61,7 @@ flowchart LR
 ## Features
 
 - **The Office:** a pixel-art shophouse with a desk for each worker and a Project Manager who walks to the plan board and delivers each task.
-- **Workers that propose diffs,** for you to review. A local runner applies, builds and tests each one, and the verified change arrives as a draft PR.
+- **Workers that propose diffs,** for you to review. A local runner builds and tests each one, and the verified change arrives as a draft PR.
 - **Guided tour and accessibility:** a four-step tour of the hosted demo. The main views pass a WCAG 2.2 AA axe check, and reduced motion is respected.
 
 **Benchmark (v1, before v2 removed the browser AI layer).** On one machine (Chrome 157 with Gemma 4 as Chrome's built-in model on device, and `gemini-3.5-flash-lite` in the cloud), 10 synthetic briefs were run 3 times on each route. 30 of 30 attempts passed on each route, with a median complete response of 4.4 s on device and 9.7 s in the cloud. This measures this setup only: it doesn't show that the device is faster in general, and answer quality wasn't scored. The redacted records are in [`apps/control-web/public/benchmark-results.json`](apps/control-web/public/benchmark-results.json).
@@ -126,7 +126,7 @@ Browser tests (Playwright) are in `apps/control-web/tests/`.
 |---|---|
 | `apps/control-web` | The React web app: the Office, the PM panel, Boards, Settings and the hosted demo build |
 | `apps/control-api` | The owner and runner HTTP API |
-| `apps/local-runner` | The paired runner: applies accepted changes in a Docker sandbox, with no model |
+| `apps/local-runner` | The paired runner: runs builds and tests in a Docker sandbox |
 | `packages/domain` | Schemas and the task state machine |
 | `packages/policy` | Deterministic policy and data routing (pure functions) |
 | `packages/persistence` | The PostgreSQL schema, migrations and outbox |
