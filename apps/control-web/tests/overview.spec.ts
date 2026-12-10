@@ -285,7 +285,7 @@ test('axe pass: 375 wide with details open', async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
-test('with no live source the shell is honest, and the Assistant opens and says no AI provider is connected', async ({ page }) => {
+test('with no live source the shell is honest, and the Assistant says no AI provider is connected but still drafts demo output', async ({ page }) => {
   await page.addInitScript(() => {
     (window as unknown as { __scenario: unknown }).__scenario = { shell: true };
   });
@@ -300,9 +300,17 @@ test('with no live source the shell is honest, and the Assistant opens and says 
   await page.getByRole('link', { name: 'Settings', exact: true }).first().click();
   await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: 'Assistant' }).click();
   await expect(page.getByRole('heading', { name: 'Assistant', level: 1 })).toBeVisible();
-  // V1: no AI provider is connected, so there is no draft to make (drafts and their handoff return in V2).
+  // V1: no AI provider is connected; the canned demo output (no model call) is still a draft, and it survives moving between tabs.
   await expect(page.getByTestId('no-provider')).toHaveText('No AI provider connected. Settings › Providers.');
-  await expect(page.getByRole('button', { name: 'Generate draft' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Generate draft' }).click();
+  const output = page.getByRole('region', { name: 'Draft output' });
+  await expect(output.getByTestId('output-list')).toBeVisible();
+  await page.getByTestId('top-bar-boards').click();
+  await page.getByRole('link', { name: 'Run summary' }).click();
+  await expect(page.getByRole('heading', { name: 'Run summary', level: 1 })).toBeVisible();
+  await page.getByRole('link', { name: 'Settings', exact: true }).first().click();
+  await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: 'Assistant' }).click();
+  await expect(output.getByTestId('output-list')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
 
   // Axe on the assistant inside the shell.

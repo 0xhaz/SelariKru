@@ -7,12 +7,16 @@ import type { ProposalOperation } from '@selarikru/domain';
 
 export interface Target { projectId: string; runId: string }
 
-export function RequestForm({ target, onTarget, onGenerate, recordedMode }: { target: Target; onTarget: (t: Target) => void; onGenerate: () => void; recordedMode?: InferenceMode | null | undefined }) {
+/**
+ * `demoOnly` (V1, no AI provider connected): only the canned demo output, which calls no model, is offered. The route and cloud controls are hidden, the demo
+ * box is on and fixed, and a restricted brief (which never has demo output) cannot be drafted.
+ */
+export function RequestForm({ target, onTarget, onGenerate, recordedMode, demoOnly = false }: { target: Target; onTarget: (t: Target) => void; onGenerate: () => void; recordedMode?: InferenceMode | null | undefined; demoOnly?: boolean }) {
   const { mode, operation, briefId, cloudPermitted, demo, generating, download, result, set } = useAssistantStore();
   const brief = briefById(briefId);
   const effectiveDemo = demo && !brief.restricted;
   return (
-    <Card title="Request" labelId="request-title" hint="Choose the brief, what to draft, and where the model may run.">
+    <Card title="Request" labelId="request-title" hint={demoOnly ? 'Choose the brief and what to draft. With no AI provider connected, only demo output is offered.' : 'Choose the brief, what to draft, and where the model may run.'}>
       <form
         className="space-y-4"
         onSubmit={(e) => {
@@ -40,7 +44,7 @@ export function RequestForm({ target, onTarget, onGenerate, recordedMode }: { ta
           </select>
         </div>
 
-        <fieldset>
+        {demoOnly ? null : <fieldset>
           <legend className="mb-1 text-sm text-muted">Requested policy</legend>
           {recordedMode ? <p className="mb-1 text-sm text-muted" data-testid="recorded-mode">Recorded for this project during setup.</p> : null}
           <div className="space-y-2">
@@ -54,17 +58,18 @@ export function RequestForm({ target, onTarget, onGenerate, recordedMode }: { ta
               </label>
             ))}
           </div>
-        </fieldset>
+        </fieldset>}
 
         <div className="space-y-2">
-          <label className="flex items-start gap-2 text-sm">
+          {demoOnly ? null : <label className="flex items-start gap-2 text-sm">
             <input type="checkbox" className="mt-1" checked={cloudPermitted && !brief.restricted} disabled={brief.restricted} onChange={(e) => set({ cloudPermitted: e.target.checked })} />
             <span>This source may use cloud inference<span className="block text-muted">{brief.restricted ? 'Never for restricted sources.' : 'Synthetic brief; approval applies to this session.'}</span></span>
-          </label>
+          </label>}
           <label className="flex items-start gap-2 text-sm">
-            <input type="checkbox" className="mt-1" checked={effectiveDemo} disabled={brief.restricted} onChange={(e) => set({ demo: e.target.checked })} />
+            <input type="checkbox" className="mt-1" checked={effectiveDemo} disabled={brief.restricted || demoOnly} onChange={(e) => set({ demo: e.target.checked })} />
             <span>Use demo output (no model call)<span className="block text-muted">Shows canned data labeled Demo data. Cannot be accepted and is never evidence.</span></span>
           </label>
+          {demoOnly && brief.restricted ? <p className="text-sm text-muted" data-testid="demo-only-restricted">A restricted brief has no demo output, and drafting it needs an AI provider.</p> : null}
         </div>
 
         <fieldset className="grid grid-cols-2 gap-3">
@@ -82,7 +87,7 @@ export function RequestForm({ target, onTarget, onGenerate, recordedMode }: { ta
         </fieldset>
 
         <div>
-          <button type="submit" className={btnPrimary} disabled={generating || download.phase === 'running'}>Generate draft</button>
+          <button type="submit" className={btnPrimary} disabled={generating || download.phase === 'running' || (demoOnly && !effectiveDemo)}>Generate draft</button>
           <p data-testid="generation-status" role="status" className="mt-2 text-sm text-muted">{generating ? 'Generation: running' : result ? 'Generation: finished' : 'Generation: not started'}</p>
         </div>
       </form>

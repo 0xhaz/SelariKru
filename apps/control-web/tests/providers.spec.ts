@@ -54,12 +54,13 @@ test('Talk to the PM says no AI provider is connected, once, in place of its que
   await axe(page);
 });
 
-test('the Assistant says no AI provider is connected in place of its request form, and asks nothing of the API', async ({ page }) => {
+test('the Assistant says no AI provider is connected, offers only demo output, and asks nothing of the API', async ({ page }) => {
   await page.addInitScript(() => { (window as unknown as { __scenario: unknown }).__scenario = {}; });
   await page.goto('/tests/harness/index.html');
   await expect(page.getByRole('heading', { name: 'Assistant', level: 1 })).toBeVisible();
   await expect(page.getByTestId('no-provider')).toHaveText(NO_PROVIDER);
-  await expect(page.getByRole('button', { name: 'Generate draft' })).toHaveCount(0);
+  // Only the canned demo output (no model call) is offered.
+  await expect(page.getByRole('checkbox', { name: /Use demo output/ })).toBeChecked();
   expect(await page.evaluate(() => (window as unknown as { __calls: { api: unknown[] } }).__calls.api)).toEqual([]);
   // The harness mounts the Assistant on its own, with no page landmarks: the WCAG rules only, as the Assistant's own spec scanned it.
   const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();

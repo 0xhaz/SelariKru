@@ -15,7 +15,7 @@ import { Chip } from './ui.tsx';
 import { NoProvider } from '../providers/NoProvider.tsx';
 
 export interface AssistantPanelProps {
-  /** V1: always null, so the request form shows that no AI provider is connected. */
+  /** V1: always null. The request form then offers only the canned demo output (no model call), and says no AI provider is connected. */
   readonly adapter: AssistantPort | null;
   /** Null when no control API URL is configured: handoff is then disabled. */
   readonly api: AssistantApi | null;
@@ -59,6 +59,10 @@ export function AssistantPanel({ adapter, api, hold, defaults, recordedMode }: A
   useEffect(() => {
     if (recordedMode) set({ mode: recordedMode });
   }, [recordedMode, set]);
+  // V1: with no provider, the canned demo output (no model call) is the only draft there is.
+  useEffect(() => {
+    if (!adapter) set({ demo: true });
+  }, [adapter, set]);
   const brief = briefById(briefId);
   const effectiveDemo = demo && !brief.restricted;
   const heldRef = useRef<string | null>(null);
@@ -181,12 +185,9 @@ export function AssistantPanel({ adapter, api, hold, defaults, recordedMode }: A
       {replanFor ? <p data-testid="replan-context" className="mb-4 rounded-chip border border-active bg-active-tint p-3 text-fg">Replanning {replanFor.taskId ? <>task <span className="font-mono text-mono">{replanFor.taskId}</span> in </> : null}run <span className="font-mono text-mono">{replanFor.runId}</span>. Draft a task plan below; a new revision replaces the current one once you accept it.</p> : null}
       <div className="@container"><div className="grid gap-4 @3xl:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
         <div className="space-y-4">
-          {adapter ? (
-            <>
-              <RequestForm target={target} onTarget={setTarget} onGenerate={() => void onGenerate()} recordedMode={recordedMode} />
-              <ModelCard onDownload={() => void onDownload()} />
-            </>
-          ) : <NoProvider className="rounded-chip border border-line bg-panel p-3" />}
+          {adapter ? null : <NoProvider className="rounded-chip border border-line bg-panel p-3" />}
+          <RequestForm target={target} onTarget={setTarget} onGenerate={() => void onGenerate()} recordedMode={recordedMode} demoOnly={!adapter} />
+          {adapter ? <ModelCard onDownload={() => void onDownload()} /> : null}
         </div>
         <div className="space-y-4">
           <InferenceIndicator semantic={semantic?.status ?? null} />
