@@ -9,6 +9,7 @@ import { useHybrid } from '../hybrid/context.tsx';
 import { pmTimeoutMs, waitForPanel, within } from './wait.ts';
 export { waitForPanel } from './wait.ts';
 import { TOUR_FIXTURE, TOUR_OFFLINE_TASK, TOUR_STEPS, markTourOffered, tourOffered, tourStartHref } from './tour.ts';
+import { NoProvider } from '../providers/NoProvider.tsx';
 
 /** Who opens the tour: the top bar's "Start the tour", the first-visit offer, or `?tour=1` after the switch to the tour's demo project. */
 export const tourStore = createStore<{ open: boolean; step: number }>()(() => ({
@@ -164,7 +165,8 @@ export function Tour({ projectId, simulated, onOffice }: { projectId: string; si
         <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-muted">Tour · step {step + 1} of {TOUR_STEPS.length}</p>
         <h2 id={`${id}-h`} ref={heading} tabIndex={-1} className="mt-1 text-[16px] font-semibold text-fg outline-none">{s.title}</h2>
         <p id={`${id}-b`} className="mt-1 text-sm text-fg">{s.body}</p>
-        {s.offline ? (
+        {(s.offline || s.pm) && !hybrid?.agents ? <NoProvider className="mt-2" /> : null}
+        {s.offline && hybrid?.agents ? (
           <div className="mt-2 space-y-2" data-testid="tour-offline">
             <div className="flex flex-wrap gap-2">
               <button type="button" className={buttonQuiet} disabled={offline !== 'idle' || !hybrid?.agents} onClick={() => void goOffline()}>Go offline and run a Cloud only step</button>
@@ -175,7 +177,7 @@ export function Tour({ projectId, simulated, onOffice }: { projectId: string; si
             </p>
           </div>
         ) : null}
-        {s.pm ? (
+        {s.pm && hybrid?.agents ? (
           <div className="mt-2 space-y-2" data-testid="tour-pm">
             {pm === 'failed'
               ? <button type="button" className={buttonQuiet} disabled={settling} title={settling ? 'The earlier call has not finished yet.' : undefined} onClick={() => void askPm()}>Try again</button>

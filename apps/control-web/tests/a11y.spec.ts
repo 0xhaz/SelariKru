@@ -1,5 +1,5 @@
 /**
- * H9: a WCAG 2.2 AA pass with axe on the main views, on demo data: the office, Action items (with Paused AI work), Settings, the PM panel, the AI calls view and
+ * H9: a WCAG 2.2 AA pass with axe on the main views, on demo data: the office, Settings, the PM panel (V1: no AI provider connected), the AI calls view and
  * the tour. Every serious and critical issue fails the run.
  */
 import AxeBuilder from '@axe-core/playwright';
@@ -23,15 +23,6 @@ test('office', async ({ page }) => {
   expect(await check(page)).toEqual([]);
 });
 
-test('Action items, with Paused AI work (a Cloud only step run offline from the tour)', async ({ page }) => {
-  await open(page, '&tour=1#/office');
-  const tour = page.getByTestId('tour');
-  for (let n = 2; n <= 4; n++) { await tour.getByRole('button', { name: 'Next' }).click(); await expect(tour).toHaveAttribute('data-step', String(n)); }
-  await tour.getByRole('button', { name: 'Go offline and run a Cloud only step' }).click();
-  await expect(page.getByTestId('paused-work')).toBeVisible();
-  expect(await check(page)).toEqual([]);
-});
-
 test('Settings', async ({ page }) => {
   await open(page, '#/settings');
   await expect(page.getByTestId('settings-page')).toBeVisible();
@@ -40,7 +31,7 @@ test('Settings', async ({ page }) => {
 
 test('PM panel', async ({ page }) => {
   await open(page, '#/pm');
-  await expect(page.getByTestId('pm-question')).toBeVisible();
+  await expect(page.getByTestId('pm-panel').getByTestId('no-provider')).toBeVisible();
   expect(await check(page)).toEqual([]);
 });
 

@@ -104,7 +104,7 @@ test.describe('H9 item 6: integrations that are switched off are hidden', () => 
     await open(page, null, '#/settings');
     const tabs = page.getByRole('navigation', { name: 'Settings sections' });
     await expect(page.getByTestId('integrations-off')).toHaveText(LINE);
-    await expect(tabs.getByRole('link')).toHaveText([/^Team/, /Knowledge and skills/, /^Workflow/, /^Stack/, /^Sandbox/, /^Boards/, /^Project/, 'Team fleet', 'Assistant', 'New project']);
+    await expect(tabs.getByRole('link')).toHaveText([/^Team/, /Knowledge and skills/, /^Providers/, /^Workflow/, /^Stack/, /^Sandbox/, /^Boards/, /^Project/, 'Team fleet', 'Assistant', 'New project']);
     await expect(page.getByTestId('model-assignments')).toHaveCount(0);
     // An old link to the MCP section opens Team instead of a hidden section.
     await page.goto('/tests/harness/index.html#/settings?section=mcp');
@@ -122,7 +122,7 @@ test.describe('H9 item 6: integrations that are switched off are hidden', () => 
     await page.setViewportSize({ width: 1440, height: 900 });
     await open(page, 'claude_code', '#/settings');
     const tabs = page.getByRole('navigation', { name: 'Settings sections' });
-    await expect(tabs.getByRole('link')).toHaveText([/^Team/, /Knowledge and skills/, /^Workflow/, /^Stack/, /^MCP/, /^Sandbox/, /^Boards/, /^Project/, 'Team fleet', 'Assistant', 'New project']);
+    await expect(tabs.getByRole('link')).toHaveText([/^Team/, /Knowledge and skills/, /^Providers/, /^Workflow/, /^Stack/, /^MCP/, /^Sandbox/, /^Boards/, /^Project/, 'Team fleet', 'Assistant', 'New project']);
     await expect(page.getByTestId('integrations-off')).toHaveCount(0);
     await expect(page.getByTestId('model-assignments')).toBeVisible();
     await tabs.getByRole('link', { name: 'MCP', exact: true }).click();

@@ -18,6 +18,7 @@ import { pmRefusal } from './copy.ts';
 import { pmProposals } from './proposals.ts';
 import { SearchSuggestions } from './SearchSuggestions.tsx';
 import { PlanBrief } from './PlanBrief.tsx';
+import { NoProvider } from '../providers/NoProvider.tsx';
 import type { PlanBriefForPlan } from '@selarikru/inference-firebase-web';
 import { workerIdentity } from '../team/identity.ts';
 import { currentRun } from '../settings/model.ts';
@@ -289,7 +290,7 @@ export function PmPanel() {
         <p className="mt-1 max-w-prose text-muted">The Project Manager is an AI agent on Firebase AI Logic. It answers from the project, researches the web on the cloud route, drafts plans and proposes who takes each task. Every reply is a proposal until you accept it.</p>
         {h?.agents?.simulated ? <p className="mt-1 text-sm font-medium text-warning">{h.agents.liveModel ? 'Demo data: replies come from a real model (Firebase AI Logic) reading demo data. They are never evidence.' : 'Demo data: replies are simulated, with no live model. They are never evidence.'}</p> : null}
       </div>
-      {!h?.agents ? <p className="text-muted">This source cannot run the Project Manager.</p> : runTasks.length === 0 ? <p className="text-muted">There is no run yet. The Project Manager needs a run to talk about.</p> : (
+      {!h?.agents ? <NoProvider /> : runTasks.length === 0 ? <p className="text-muted">There is no run yet. The Project Manager needs a run to talk about.</p> : (
         <div className="space-y-3 rounded-card border border-line bg-panel p-3">
           <label className="block text-sm">
             <span className="font-medium text-fg">About task</span>

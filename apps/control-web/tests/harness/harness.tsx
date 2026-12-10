@@ -1,33 +1,22 @@
-// Test harness: mounts the assistant with a fake adapter and fake API chosen by `window.__scenario`
+// Test harness: mounts the assistant with a fake API chosen by `window.__scenario`, and, as every root does (V1), no AI provider
 // (set by Playwright before load). Served by the dev server only; not a production build input.
 import { StrictMode, lazy } from 'react';
 import { createRoot } from 'react-dom/client';
-import { RestrictedDraftHold, type AssistRequest, type AssistantProposal, type Readiness } from '@selarikru/inference-firebase-web';
-import { AssistantPanel, createApiClient, useAssistantStore, type ApiResult, type AssistantApi, type AssistantPort } from '../../src/features/assistant/index.ts';
+import { RestrictedDraftHold } from '@selarikru/inference-firebase-web';
+import { AssistantPanel, createApiClient, useAssistantStore, type ApiResult, type AssistantApi } from '../../src/features/assistant/index.ts';
 import { AppShell } from '../../src/shell/AppShell.tsx';
 import { OnboardingView } from '../../src/features/onboarding/OnboardingView.tsx';
 import { createOnboardingApi } from '../../src/features/onboarding/index.ts';
 import { createProjectionStore, type ProjectionStore } from '../../src/shell/projection-store.ts';
 import { NO_PROJECT, projectFromUrl, useActiveProject } from '../../src/shell/active-project.ts';
 import { loadDemoSession } from '../../src/data-source/demo.ts';
-import { createDemoSdk } from '../../src/features/hybrid/demo-sdk.ts';
 import { createCloudQuota } from '../../src/features/hosted/cloud-quota.ts';
 import { devConfigNotice } from '../../src/build/dev-config.ts';
 import { createLiveDataSource } from '@selarikru/data-source-live';
 import type { EngineeringDataSource, TerminalControlChannel, TerminalControlInputOutcome, TerminalControlState, TerminalState } from '@selarikru/view-protocol';
 import '../../src/index.css';
 
-type Op = 'draftBrief' | 'suggestCriteria' | 'draftTaskPlan';
-
 interface Scenario {
-  device?: Readiness['device'];
-  downloadProgress?: number[];
-  holdDownload?: boolean;
-  holdGenerate?: boolean;
-  /** Overrides applied to the proposal the fake adapter returns. */
-  proposal?: Partial<Record<keyof AssistantProposal, unknown>>;
-  /** Replaces the generated `data`. */
-  data?: unknown;
   review?: ApiResult<any>[];
   planRevision?: ApiResult<any>;
   planRevisions?: ApiResult<any>[];
@@ -72,10 +61,6 @@ interface Scenario {
   holdSnapshot?: boolean;
   /** Approvals added to that fixture's snapshots, by id, such as a pending one on a task the demo has none for. */
   extraApprovals?: Record<string, Record<string, unknown>>;
-  /** Each demo agent answer waits until the test calls `window.__releaseAgents`, so a call stays in flight. */
-  holdAgents?: boolean;
-  /** H9: what the shell's Gemini Nano check answers (the hosted and real builds check it on first load). Absent: not checked, as under ?demo. */
-  nano?: 'available' | 'unavailable' | 'downloadable' | 'downloading' | 'unknown';
   /** H9 fix round 1 (I3): the dev notice for a missing Firebase config. */
   devConfigMissing?: boolean;
   /** H9: mounts the shell as the hosted demo, with its cloud call cap already this far spent. */
@@ -92,9 +77,6 @@ declare global {
     __advance?: (ms: number) => void;
     __allowFailureLoads?: () => void;
     __releaseSnapshot?: () => void;
-    __releaseDownload?: () => void;
-    __releaseGenerate?: () => void;
-    __releaseAgents?: () => void;
     __store: typeof useAssistantStore;
     __projection?: ProjectionStore;
     __hold: RestrictedDraftHold;
@@ -103,71 +85,6 @@ declare global {
 
 const sc: Scenario = window.__scenario ?? {};
 window.__calls = { adapter: [], api: [], commands: [], sequences: [], checkpoints: [] };
-let device: Readiness['device'] = sc.device ?? 'available';
-
-const gate = (): { p: Promise<void>; release: () => void } => {
-  let release!: () => void;
-  const p = new Promise<void>((r) => (release = r));
-  return { p, release };
-};
-
-function dataFor(op: Op, ids: readonly string[]): unknown {
-  if (op === 'draftTaskPlan') return { tasks: ids.map((id) => ({ title: `Build ${id}`, description: `Implement ${id}`, requirementIds: [id] })) };
-  const criteria = ids.map((id) => ({ requirementId: id, text: `Criterion for ${id}` }));
-  return op === 'draftBrief' ? { summary: 'A concise summary', acceptanceCriteria: criteria } : { acceptanceCriteria: criteria };
-}
-
-async function run(op: Op, req: AssistRequest): Promise<AssistantProposal> {
-  window.__calls.adapter.push({ kind: op, projectId: req.projectId, sources: req.sources, mode: req.policy?.preferredMode ?? null, taskTextLength: req.taskText.length });
-  if (sc.holdGenerate) {
-    const g = gate();
-    window.__releaseGenerate = g.release;
-    await g.p;
-  }
-  const requestedMode = req.sources.some((s) => s.classification === 'restricted') ? 'ONLY_ON_DEVICE' : (req.policy?.preferredMode ?? null);
-  const base: AssistantProposal = {
-    trust: 'untrusted_proposal',
-    status: 'ok',
-    operation: op,
-    data: sc.data ?? dataFor(op, req.allowedRequirementIds),
-    requestId: 'req-test-1',
-    requestedMode,
-    observedSource: 'ON_DEVICE',
-    rawInferenceSource: 'on_device',
-    model: { cloudModel: 'gemini-3.5-flash-lite', sdkVersion: '13.1.0' },
-    timing: { totalMs: 1234, firstOutputMs: null },
-    usage: { status: 'unavailable', inputTokens: null, outputTokens: null, totalTokens: null },
-    validation: { status: 'passed', errors: [] },
-    payloadSha256: 'a'.repeat(64),
-    allowedRequirementIds: [...req.allowedRequirementIds],
-    blockedReason: null,
-    errorName: null,
-    errorCode: null,
-  };
-  const merged = { ...base, ...(sc.proposal ?? {}) } as AssistantProposal;
-  if (merged.status !== 'ok') return { ...merged, data: null };
-  return merged;
-}
-
-const adapter: AssistantPort = {
-  draftBrief: (r) => run('draftBrief', r),
-  suggestCriteria: (r) => run('suggestCriteria', r),
-  draftTaskPlan: (r) => run('draftTaskPlan', r),
-  async getReadiness() {
-    return { device, cloudModel: 'gemini-3.5-flash-lite', sdkVersion: '13.1.0' };
-  },
-  async downloadModel(onProgress) {
-    window.__calls.adapter.push({ kind: 'download' });
-    device = 'downloading';
-    for (const f of sc.downloadProgress ?? [1]) onProgress(f);
-    if (sc.holdDownload) {
-      const g = gate();
-      window.__releaseDownload = g.release;
-      await g.p;
-    }
-    device = 'available';
-  },
-};
 
 const record = (kind: string, body: unknown) => window.__calls.api.push({ kind, body: JSON.parse(JSON.stringify(body)) });
 const reviewQueue = [...(sc.review ?? [])];
@@ -210,7 +127,7 @@ function Boom(): never {
   throw new Error('render failed');
 }
 const ChunkFail = lazy(() => Promise.reject(new Error('Failed to fetch dynamically imported module')));
-const panel = sc.assistantFails === 'render' ? <Boom /> : sc.assistantFails === 'chunk' ? <ChunkFail /> : <AssistantPanel adapter={adapter} api={sc.noApi ? null : api} hold={hold} defaults={{ projectId: 'proj-1', runId: 'run-1' }} />;
+const panel = sc.assistantFails === 'render' ? <Boom /> : sc.assistantFails === 'chunk' ? <ChunkFail /> : <AssistantPanel adapter={null} api={sc.noApi ? null : api} hold={hold} defaults={{ projectId: 'proj-1', runId: 'run-1' }} />;
 const store = createProjectionStore({ source: null, projectId: 'proj-1', clock: { nowMs: () => Date.now() }, every: () => () => {} });
 
 /** The demo source with `execute` and `openTerminal` spied. Everything else passes through. */
@@ -308,7 +225,7 @@ if (sc.onboardingApi) {
   // The live root's project handling, without Firebase: the header follows an activation the same way.
   function OnboardingShell() {
     const { projectId, activate } = useActiveProject(projectFromUrl());
-    return <AppShell store={empty} mode="live" projectLabel={projectId || NO_PROJECT} assistant={null} onboarding={<OnboardingView api={api} adapter={adapter} hold={hold} mode="live" onActivated={activate} signInAgain={signInAgain} />} />;
+    return <AppShell store={empty} mode="live" projectLabel={projectId || NO_PROJECT} assistant={null} onboarding={<OnboardingView api={api} adapter={null} hold={hold} mode="live" onActivated={activate} signInAgain={signInAgain} />} />;
   }
   root.render(<StrictMode><OnboardingShell /></StrictMode>);
 } else if (sc.liveApi) {
@@ -323,16 +240,12 @@ if (sc.onboardingApi) {
   shellStore.getState().start();
   root.render(<StrictMode><AppShell store={shellStore} mode="live" projectLabel={live.projectId} assistant={null} /></StrictMode>);
 } else if (sc.spiedFixture) {
-  // The demo's task agents: the real adapter over the stand-in SDK. Held, each answer waits for `window.__releaseAgents`.
-  let agentGate: { p: Promise<void>; release: () => void } | null = sc.holdAgents ? gate() : null;
-  window.__releaseAgents = () => { agentGate?.release(); agentGate = null; };
-  (window as unknown as { __holdAgentsAgain: () => void }).__holdAgentsAgain = () => { agentGate = gate(); };
-  const agentRuntime = { sdk: createDemoSdk({ beforeGenerate: () => agentGate?.p ?? Promise.resolve() }), simulated: true };
+  // V1: no task agents, as in every root: each AI action says no provider is connected.
   const hosted = sc.hostedQuota ? (() => { const q = createCloudQuota({ limit: sc.hostedQuota!.limit, storage: null }); for (let i = 0; i < sc.hostedQuota!.used; i++) q.reserve(); return { quota: q }; })() : null;
   void spiedShell(sc.spiedFixture).then(({ store: spied, label }) => {
     root.render(
       <StrictMode>
-        <AppShell store={spied} mode={sc.observed ? 'live' : 'mock'} projectLabel={label} assistant={null} agentRuntime={agentRuntime} deviceAvailability={sc.nano ? async () => sc.nano! : null} hosted={hosted} devNotice={sc.devConfigMissing ? devConfigNotice({ dev: true, configured: false }) : null} />
+        <AppShell store={spied} mode={sc.observed ? 'live' : 'mock'} projectLabel={label} assistant={null} hosted={hosted} devNotice={sc.devConfigMissing ? devConfigNotice({ dev: true, configured: false }) : null} />
       </StrictMode>,
     );
   });

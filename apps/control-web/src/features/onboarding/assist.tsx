@@ -8,6 +8,7 @@ import { proposalAttribution } from '../hybrid/model.ts';
 import type { AssistantPort } from '../assistant/types.ts';
 import type { OnboardingApi } from './api.ts';
 import { Notice } from './ui.tsx';
+import { NoProvider } from '../providers/NoProvider.tsx';
 
 export interface AssistedGoal { name: string; idea: string; audience: string; firstOutcome: string }
 
@@ -45,8 +46,8 @@ export function AssistPanel({ adapter, hold, api, mode, goal, restricted, record
     if (heldId.current) { hold?.discard(heldId.current); heldId.current = null; }
   }, [restricted, hold]);
 
-  // H9: the hosted demo passes the real adapter over demo data; under ?demo there is none, and the assistant is off.
-  if (!adapter) return <p className="text-sm text-muted">The assistant is off in demo mode.</p>;
+  // V1: no AI runs in the browser, so there is never an adapter here: the goal assist says no provider is connected.
+  if (!adapter) return <NoProvider />;
 
   const ask = async (): Promise<void> => {
     setBusy(true); setFailure(null); setProposal(null); setReview(null);

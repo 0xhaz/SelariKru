@@ -32,36 +32,3 @@ test('Boards › AI calls lists every recorded call: requested route, where it a
   await expect(page).toHaveURL(/#\/pipeline\?task=/);
 });
 
-test('a call made now appears in AI calls with where it ran', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/?demo&fixture=feature-delivery#/calls');
-  const rows = page.getByTestId('ai-call-row');
-  await expect(rows).toHaveCount(6);
-  // Run one step on the search task (Local first, nothing recorded yet) from the pipeline, without reloading the demo.
-  await page.evaluate(() => { window.location.hash = '#/pipeline'; });
-  await page.locator('[data-testid="pipeline-row"][data-task-id="feature-delivery.search"]').getByRole('button', { name: 'Search index' }).click();
-  const criteria = page.getByTestId('task-inspector').locator('[data-testid="agent-action"][data-kind="criteria"]');
-  await criteria.getByRole('button', { name: 'Draft criteria' }).click();
-  await expect(criteria.getByTestId('agent-result')).toContainText('Ran on this device');
-  await page.evaluate(() => { window.location.hash = '#/calls'; });
-  await expect(rows).toHaveCount(7);
-  await expect(rows.first()).toContainText('Draft criteria');
-  await expect(rows.first()).toContainText('Search index');
-  await expect(rows.first().getByTestId('ai-call-ran')).toHaveText(/On this device/);
-});
-
-test('H9 fix round 1 (I1): a Project Manager call appears in AI calls with where it actually ran', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.addInitScript(() => { try { localStorage.setItem('selarikru.tour.offered', '1'); } catch { /* none */ } });
-  await page.goto('/?demo&fixture=feature-delivery#/calls');
-  const rows = page.getByTestId('ai-call-row');
-  await expect(rows).toHaveCount(6);
-  await page.evaluate(() => { window.location.hash = '#/pm'; });
-  await page.getByTestId('pm-question').fill('What blocks the list screen?');
-  await page.getByRole('button', { name: 'Ask', exact: true }).click();
-  await expect(page.getByTestId('pm-answer')).toBeVisible();
-  await page.evaluate(() => { window.location.hash = '#/calls'; });
-  await expect(rows).toHaveCount(7);
-  await expect(rows.first()).toContainText('Ask the PM');
-  await expect(rows.first().getByTestId('ai-call-ran')).toHaveText(/On this device|Cloud/);
-});

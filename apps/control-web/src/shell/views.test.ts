@@ -39,13 +39,14 @@ describe('where each screen lives', () => {
 
 describe('settings tabs', () => {
   it('has the reference tab set, in order', () => {
-    expect(SETTINGS_TABS.map((t) => t.label)).toEqual(['Team', 'Workflow', 'Stack', 'MCP', 'Sandbox', 'Boards', 'Project']);
+    expect(SETTINGS_TABS.map((t) => t.label)).toEqual(['Team', 'Providers', 'Workflow', 'Stack', 'MCP', 'Sandbox', 'Boards', 'Project']);
   });
 
   it('opens on Team; a known section opens its tab', () => {
     expect(settingsSection(null)).toEqual({ tab: 'team', sub: null });
     expect(settingsSection('stack')).toEqual({ tab: 'stack', sub: null });
     expect(settingsSection('mcp')).toEqual({ tab: 'mcp', sub: null });
+    expect(settingsSection('providers')).toEqual({ tab: 'providers', sub: null });
     expect(settingsSection('nonsense')).toEqual({ tab: 'team', sub: null });
   });
 

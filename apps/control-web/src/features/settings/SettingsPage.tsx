@@ -148,6 +148,20 @@ function SandboxTab({ snapshot, team, connection }: { snapshot: ProjectViewSnaps
   );
 }
 
+/** V1: no AI provider can be connected yet. V2 replaces this with the user's own subscription CLIs, run through the runner. */
+function ProvidersTab() {
+  return (
+    <div id="providers" data-testid="settings-providers">
+      <Panel title="Providers" labelId="settings-providers-title">
+        <div className="space-y-2 text-fg">
+          <p className="font-semibold" data-testid="settings-providers-none">No AI provider is connected.</p>
+          <p className="text-muted">Until one is, every AI action in this app says so and runs nothing. Support for Claude Code and Codex CLI arrives in a later release.</p>
+        </div>
+      </Panel>
+    </div>
+  );
+}
+
 function ProjectTab({ projectLabel, snapshot }: { projectLabel: string; snapshot: ProjectViewSnapshot | null }) {
   const font = useFont();
   return (
@@ -219,6 +233,7 @@ export function SettingsPage({ stack, skills = null, connection, mode, projectLa
         <div className="min-w-0 flex-1">
           {tab === 'team' && sub === 'skills' ? <SkillsSettings port={skills} connection={connection} mode={mode} /> : null}
           {tab === 'team' && sub === null ? <TeamTab team={team} connection={connection} autonomy={autonomy} onOpenWorker={onOpenWorker} onExecute={onExecute} onRefresh={onRefresh} onResync={onResync} /> : null}
+          {tab === 'providers' ? <ProvidersTab /> : null}
           {tab === 'workflow' ? <WorkflowTab snapshot={snapshot} connection={connection} onExecute={onExecute} onRefresh={onRefresh} onResync={onResync} /> : null}
           {tab === 'stack' ? <StackSettings port={stack} connection={connection} mode={mode} /> : null}
           {tab === 'mcp' ? (

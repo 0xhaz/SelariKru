@@ -259,20 +259,6 @@ test.describe('reduced motion', () => {
     }
   });
 
-  // On this page the one thing that moves is the on-device model download bar. It eases (by transform) without the preference and jumps with it.
-  for (const motion of ['no-preference', 'reduce'] as const) {
-    test(`the model download bar with ${motion}`, async ({ page }) => {
-      await page.emulateMedia({ reducedMotion: motion });
-      await page.addInitScript(() => { (window as unknown as { __scenario: unknown }).__scenario = { device: 'downloadable', downloadProgress: [0.25, 0.6], holdDownload: true }; });
-      await page.goto('/tests/harness/index.html');
-      await page.getByRole('button', { name: 'Download on-device model' }).click();
-      await expect(page.getByRole('progressbar', { name: 'On-device model download' })).toHaveAttribute('aria-valuenow', '60');
-      const found = await moving(page);
-      if (motion === 'reduce') expect(found).toEqual([]);
-      else expect(found).toEqual([expect.stringMatching(/progress-fill.* transition transform/)]);
-    });
-  }
-
   // H7 motion check: a drawer and the Settings dialog enter in 150 to 250 ms by transform and opacity, and not at all under reduced motion.
   for (const motion of ['no-preference', 'reduce'] as const) {
     test(`drawers and dialogs with ${motion}`, async ({ page }) => {
@@ -397,34 +383,29 @@ const measured = (page: Page, selector: string) => page.evaluate((sel) => {
   });
 }
 
-/** H4: the "Runs on" control and the AI actions, by keyboard, as painted, and at 390 px. Demo data: the stand-in SDK answers, with no model. */
+/** H4: the "Runs on" control and the task's AI actions (V1: no AI provider connected), by keyboard, as painted, and at 390 px. */
 test.describe('where AI runs (H4)', () => {
   const hybrid = async (page: Page, hash: string): Promise<void> => {
     await page.addInitScript(() => { (window as unknown as { __scenario: unknown }).__scenario = { spiedFixture: 'feature-delivery' }; });
     await page.goto(`/tests/harness/index.html${hash}`);
   };
 
-  test('by keyboard alone: open a task, run an agent, accept its criteria; every stop shows its focus', async ({ page }) => {
+  test('by keyboard alone: open a task, reach its route select and the Settings › Providers link; every stop shows its focus', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await hybrid(page, '#/pipeline');
     await press(page, page.locator('[data-testid="pipeline-row"][data-task-id="feature-delivery.search"]').getByRole('button', { name: 'Search index' }));
     const inspector = page.getByTestId('task-inspector');
     await expect(inspector).toBeVisible();
-    const criteria = inspector.locator('[data-testid="agent-action"][data-kind="criteria"]');
-    await press(page, criteria.getByRole('button', { name: 'Draft criteria' }));
-    await expect(criteria.getByTestId('agent-result')).toHaveAttribute('data-status', 'ok');
-    await press(page, criteria.getByRole('button', { name: 'Accept criteria' }));
-    await expect(criteria.getByTestId('criteria-accepted')).toBeVisible();
-    // The one-call override is a checkbox Space toggles.
-    const breakdown = inspector.locator('[data-testid="agent-action"][data-kind="breakdown"]');
-    await press(page, breakdown.getByLabel('Use cloud for this call'), 'Space');
-    await expect(breakdown.getByTestId('agent-route')).toContainText('This call only');
+    // V1: no AI provider is connected, so no agent runs and nothing is accepted from one (that returns in V2).
+    await expect(inspector.getByTestId('no-provider')).toBeVisible();
     // The route select takes focus with a visible ring.
     await tabTo(page, inspector.getByTestId('runs-on').getByRole('combobox'));
     await expectVisibleFocus(page);
+    await tabTo(page, inspector.getByTestId('no-provider').getByRole('link', { name: 'Settings › Providers' }));
+    await expectVisibleFocus(page);
   });
 
-  test('contrast as painted: Pipeline rows, the inspector with a result, the locked task, and the drawer\'s Task tab', async ({ page }) => {
+  test('contrast as painted: Pipeline rows, the inspector, the locked task, and the drawer\'s Task tab', async ({ page }) => {
     // Four full-page contrast passes: as long as the other contrast tests allow.
     test.setTimeout(90_000);
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -432,10 +413,9 @@ test.describe('where AI runs (H4)', () => {
     await expect(page.getByTestId('runs-on').first()).toBeVisible();
     expect((await contrastFailures(page)).violations, 'pipeline rows').toEqual([]);
     await page.locator('[data-testid="pipeline-row"][data-task-id="feature-delivery.search"]').getByRole('button', { name: 'Search index' }).click();
-    const criteria = page.getByTestId('task-inspector').locator('[data-testid="agent-action"][data-kind="criteria"]');
-    await criteria.getByRole('button', { name: 'Draft criteria' }).click();
-    await expect(criteria.getByTestId('agent-result')).toBeVisible();
-    expect((await contrastFailures(page)).violations, 'inspector with a result').toEqual([]);
+    // V1: no AI provider is connected, so the inspector says so in place of the AI actions and their results.
+    await expect(page.getByTestId('task-inspector').getByTestId('no-provider')).toBeVisible();
+    expect((await contrastFailures(page)).violations, 'inspector').toEqual([]);
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('task-inspector')).toHaveCount(0);
     await page.locator('[data-testid="pipeline-row"][data-task-id="feature-delivery.e2e"]').getByRole('button', { name: 'End-to-end checks' }).click();
@@ -448,16 +428,14 @@ test.describe('where AI runs (H4)', () => {
     expect((await contrastFailures(page)).violations, 'drawer Task tab').toEqual([]);
   });
 
-  test('at 390 px: the Pipeline cards and the inspector with a result fit, with no sideways scroll, and pass axe', async ({ page }) => {
+  test('at 390 px: the Pipeline cards and the inspector fit, with no sideways scroll, and pass axe', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await hybrid(page, '#/pipeline');
     await expect(page.getByTestId('runs-on').first()).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     await page.locator('[data-testid="pipeline-row"][data-task-id="feature-delivery.search"]').getByRole('button', { name: 'Search index' }).click();
     const inspector = page.getByTestId('task-inspector');
-    const criteria = inspector.locator('[data-testid="agent-action"][data-kind="criteria"]');
-    await criteria.getByRole('button', { name: 'Draft criteria' }).click();
-    await expect(criteria.getByTestId('agent-result')).toBeVisible();
+    await expect(inspector.getByTestId('no-provider')).toBeVisible();
     const box = (await inspector.boundingBox())!;
     expect(box.x + box.width).toBeLessThanOrEqual(390.5);
     const cut = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('[data-testid="task-inspector"] :is(button, select, input, p, li)')].filter((el) => {

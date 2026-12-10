@@ -249,7 +249,9 @@ test('replan opens the Assistant with the run and task filled in', async ({ page
   await page.addInitScript(() => { (window as unknown as { __scenario: unknown }).__scenario = { shell: true }; });
   await page.goto('/tests/harness/index.html#/assistant?run=run-42&task=task-7');
   await expect(page.getByTestId('replan-context')).toContainText('task-7');
-  await expect(page.getByLabel('Run ID', { exact: false })).toHaveValue('run-42');
+  await expect(page.getByTestId('replan-context')).toContainText('run-42');
+  // V1: drafting the new plan needs an AI provider, and none is connected.
+  await expect(page.getByTestId('no-provider')).toBeVisible();
 });
 
 // ---- compact rows (T5.12): "Also waiting on you" shows each decision as one line with its primary action, the full card on request ----

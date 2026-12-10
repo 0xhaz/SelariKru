@@ -7,12 +7,11 @@ import { OnboardingView } from '../features/onboarding/OnboardingView.tsx';
 import { canReauthenticateWithPassword, reauthOutcomeOf, type ReauthOutcome } from '../features/onboarding/reauth.ts';
 import { createOnboardingApi } from '../features/onboarding/index.ts';
 import { createApiClient } from '../features/assistant/api.ts';
-import { auth, createAdapter, getOwnerToken, usingAuthEmulator } from '../firebase.ts';
+import { auth, getOwnerToken, usingAuthEmulator } from '../firebase.ts';
 import { AppShell, type AccountInfo } from './AppShell.tsx';
 import { firebaseConfigured } from '../firebase-app.ts';
 import { devConfigNotice } from '../build/dev-config.ts';
 import { createProjectionStore, type Scheduler } from './projection-store.ts';
-import { fetchRouteFrom } from '../features/hybrid/agents.ts';
 import { NO_PROJECT, projectFromUrl, useActiveProject } from './active-project.ts';
 
 // Its own chunk, so a failed load is caught by the route's boundary inside the shell.
@@ -46,10 +45,7 @@ function App({ account }: { account: AccountInfo }) {
   // The local default exists only in dev. A hosted build with no URL has no handoff.
   const baseUrl = (import.meta.env.VITE_API_BASE_URL as string | undefined) || (import.meta.env.DEV ? 'http://127.0.0.1:8787' : '');
   const source = useMemo(() => (baseUrl ? createLiveDataSource({ baseUrl, getToken: getOwnerToken }) : null), [baseUrl]);
-  // Every AI call that names a task reads its route fresh from the server first (getTaskRoute), and is blocked if that read fails.
-  const adapter = useMemo(() => createAdapter(source ? fetchRouteFrom(source) : undefined), [source]);
-  // The task agents report where each call ran through the route.report command (see createAgents).
-  const agentRuntime = useMemo(() => ({ adapter, simulated: false }), [adapter]);
+  // V1: no AI runs in the browser. Every AI action says no provider is connected (Settings › Providers).
   const hold = useMemo(() => new RestrictedDraftHold(), []);
   const api = useMemo(() => (baseUrl ? createApiClient({ baseUrl, getToken: getOwnerToken }) : null), [baseUrl]);
   const onboardingApi = useMemo(() => (baseUrl ? createOnboardingApi({ baseUrl, getToken: getOwnerToken }) : null), [baseUrl]);
@@ -77,9 +73,7 @@ function App({ account }: { account: AccountInfo }) {
   useEffect(() => {
     if (!defaults.projectId && !window.location.hash) window.location.hash = '#/onboarding';
   }, [defaults.projectId]);
-  // H9: whether Gemini Nano is available here, checked once on first load; the shell says what each route does without it.
-  const deviceAvailability = useMemo(() => async () => (await adapter.getReadiness()).device, [adapter]);
-  return <AppShell store={store} mode="live" deviceAvailability={deviceAvailability} devNotice={devConfigNotice({ dev: import.meta.env.DEV, configured: firebaseConfigured })} ownerKey={auth.currentUser?.uid ?? 'owner'} agentRuntime={agentRuntime} projectLabel={defaults.projectId || NO_PROJECT} account={account} assistant={<AssistantPanel adapter={adapter} api={api} hold={hold} defaults={defaults} recordedMode={recordedMode} />} onboarding={<OnboardingView api={onboardingApi} adapter={adapter} hold={hold} mode="live" onActivated={activate} signInAgain={signInAgain} />} />;
+  return <AppShell store={store} mode="live" devNotice={devConfigNotice({ dev: import.meta.env.DEV, configured: firebaseConfigured })} ownerKey={auth.currentUser?.uid ?? 'owner'} projectLabel={defaults.projectId || NO_PROJECT} account={account} assistant={<AssistantPanel adapter={null} api={api} hold={hold} defaults={defaults} recordedMode={recordedMode} />} onboarding={<OnboardingView api={onboardingApi} adapter={null} hold={hold} mode="live" onActivated={activate} signInAgain={signInAgain} />} />;
 }
 
 export default function LiveRoot() {

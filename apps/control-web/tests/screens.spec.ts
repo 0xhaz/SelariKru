@@ -97,19 +97,9 @@ for (const size of SIZES) {
       await shot(page, '06-locked-task', size, inspector(page).getByTestId('route-lock'));
     });
 
-    test('an agent proposal on the device and in the cloud', async ({ page }) => {
+    test('a task\'s AI actions with no AI provider connected (V1)', async ({ page }) => {
       await openTask(page, T('search'), 'Search index');
-      const criteria = inspector(page).locator('[data-testid="agent-action"][data-kind="criteria"]');
-      await criteria.getByRole('button', { name: 'Draft criteria' }).click();
-      await expect(criteria.getByTestId('agent-result')).toHaveAttribute('data-status', 'ok');
-      await criteria.getByTestId('agent-result').scrollIntoViewIfNeeded();
-      await shot(page, '07-proposal-device', size, criteria.getByTestId('proposal-attribution'));
-      const breakdown = inspector(page).locator('[data-testid="agent-action"][data-kind="breakdown"]');
-      await breakdown.getByLabel('Use cloud for this call').check();
-      await breakdown.getByRole('button', { name: 'Break down' }).click();
-      await expect(breakdown.getByTestId('agent-result')).toHaveAttribute('data-status', 'ok');
-      await breakdown.getByTestId('agent-result').scrollIntoViewIfNeeded();
-      await shot(page, '08-proposal-cloud', size, breakdown.getByTestId('proposal-attribution'));
+      await shot(page, '07-no-provider', size, inspector(page).getByTestId('no-provider'));
     });
 
     test('a fallback', async ({ page }) => {
@@ -134,11 +124,9 @@ for (const size of SIZES) {
       await shot(page, '13-benchmark', size, page.getByRole('heading', { name: 'Benchmark', level: 1 }));
     });
 
-    test('Talk to the PM, with assignments applied (H11)', async ({ page }) => {
+    test('Talk to the PM with no AI provider connected (V1)', async ({ page }) => {
       await open(page, '#/pm');
-      await page.getByTestId('pm-question').fill('Who should take the open tasks?');
-      await page.getByRole('button', { name: 'Propose assignments' }).click();
-      await shot(page, '15-talk-to-the-pm', size, page.getByTestId('pm-applied'));
+      await shot(page, '15-talk-to-the-pm', size, page.getByTestId('pm-panel').getByTestId('no-provider'));
     });
 
     test('onboarding', async ({ page }) => {
@@ -148,7 +136,7 @@ for (const size of SIZES) {
       await shot(page, '14-onboarding', size, page.getByRole('heading', { name: 'Set up a project' }));
     });
 
-    // H9: the new office floor with a review at the shared table and a worker on a break in the kopitiam, the AI calls view, the Nano banner and the tour.
+    // H9: the new office floor with a review at the shared table and a worker on a break in the kopitiam, the AI calls view and the tour.
     test('office: a review at the shared table, a break in the kopitiam', async ({ page }) => {
       // Kavitha's task is in review (she meets the PM at the table); Daniel has no claimed task (he rests in the kopitiam).
       await open(page, '#/office', { taskPatch: { [T('web')]: { status: 'verifying' } } });
@@ -161,34 +149,9 @@ for (const size of SIZES) {
       await shot(page, '16-ai-calls', size, page.getByTestId('ai-call-row'));
     });
 
-    test('Gemini Nano unavailable', async ({ page }) => {
-      await open(page, '#/office', { nano: 'unavailable' });
-      await shot(page, '17-nano-banner', size, page.getByTestId('nano-banner'));
-    });
-
     test('Team fleet, coding workers off', async ({ page }) => {
       await open(page, '#/team');
       await shot(page, '19-team', size, page.getByRole('heading', { name: 'Team', level: 1 }));
-    });
-
-    // H13: the Plan brief: the owner's notes, the brief formatted on this device (one item unticked), and the cloud's verdicts and answers.
-    test('Talk to the PM: the plan brief with its verdicts (H13)', async ({ page }) => {
-      await open(page, '#/settings?section=workflow');
-      await page.getByTestId('web-research').getByRole('button', { name: 'Turn on Google Search (web research)' }).click();
-      await expect(page.getByTestId('web-research')).toHaveAttribute('data-on', 'true');
-      await page.evaluate(() => { window.location.hash = '#/pm'; });
-      await page.getByTestId('pm-subject').selectOption(T('contract'));
-      const brief = page.getByTestId('pm-brief');
-      await brief.getByRole('button', { name: 'Format on this device' }).click();
-      await brief.getByTestId('pm-brief-item').nth(1).getByTestId('pm-brief-item-tick').uncheck();
-      await brief.getByRole('button', { name: 'Approve brief' }).click();
-      await brief.getByRole('button', { name: 'Check in the cloud' }).click();
-      await expect(brief.getByTestId('pm-brief-results')).toBeVisible();
-      // Two pictures of the drawer: the notes and the reviewed brief, then the cloud's verdicts and answers.
-      await brief.getByTestId('pm-brief-points').scrollIntoViewIfNeeded();
-      await shot(page, '20-pm-plan-brief-notes', size, brief.getByTestId('pm-brief-points'));
-      await brief.getByTestId('pm-brief-results').scrollIntoViewIfNeeded();
-      await shot(page, '20-pm-plan-brief-verdicts', size, brief.getByTestId('pm-brief-verdict'));
     });
 
     test('the tour, step 1', async ({ page }) => {

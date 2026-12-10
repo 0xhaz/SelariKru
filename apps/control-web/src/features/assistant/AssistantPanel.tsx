@@ -12,9 +12,11 @@ import { RequestForm, type Target } from './RequestForm.tsx';
 import { useAssistantStore, type ResultMeta } from './store.ts';
 import type { AssistantApi, AssistantPort } from './types.ts';
 import { Chip } from './ui.tsx';
+import { NoProvider } from '../providers/NoProvider.tsx';
 
 export interface AssistantPanelProps {
-  readonly adapter: AssistantPort;
+  /** V1: always null, so the request form shows that no AI provider is connected. */
+  readonly adapter: AssistantPort | null;
   /** Null when no control API URL is configured: handoff is then disabled. */
   readonly api: AssistantApi | null;
   readonly hold: RestrictedDraftHold;
@@ -62,6 +64,7 @@ export function AssistantPanel({ adapter, api, hold, defaults, recordedMode }: A
   const heldRef = useRef<string | null>(null);
 
   const refreshReadiness = useCallback(async () => {
+    if (!adapter) return;
     try {
       setReadiness(await adapter.getReadiness());
     } catch {
@@ -95,6 +98,7 @@ export function AssistantPanel({ adapter, api, hold, defaults, recordedMode }: A
   }, [briefId, operation, demo, target.projectId, target.runId, discard]);
 
   async function onDownload(): Promise<void> {
+    if (!adapter) return;
     setDownload({ phase: 'running', fraction: null });
     setAnnounce('Model download started');
     try {
@@ -117,6 +121,9 @@ export function AssistantPanel({ adapter, api, hold, defaults, recordedMode }: A
     let p: AssistantProposal;
     if (effectiveDemo) {
       p = demoProposal(operation, ids);
+    } else if (!adapter) {
+      setGenerating(false);
+      return;
     } else {
       const req: AssistRequest = {
         projectId: target.projectId,
@@ -174,8 +181,12 @@ export function AssistantPanel({ adapter, api, hold, defaults, recordedMode }: A
       {replanFor ? <p data-testid="replan-context" className="mb-4 rounded-chip border border-active bg-active-tint p-3 text-fg">Replanning {replanFor.taskId ? <>task <span className="font-mono text-mono">{replanFor.taskId}</span> in </> : null}run <span className="font-mono text-mono">{replanFor.runId}</span>. Draft a task plan below; a new revision replaces the current one once you accept it.</p> : null}
       <div className="@container"><div className="grid gap-4 @3xl:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
         <div className="space-y-4">
-          <RequestForm target={target} onTarget={setTarget} onGenerate={() => void onGenerate()} recordedMode={recordedMode} />
-          <ModelCard onDownload={() => void onDownload()} />
+          {adapter ? (
+            <>
+              <RequestForm target={target} onTarget={setTarget} onGenerate={() => void onGenerate()} recordedMode={recordedMode} />
+              <ModelCard onDownload={() => void onDownload()} />
+            </>
+          ) : <NoProvider className="rounded-chip border border-line bg-panel p-3" />}
         </div>
         <div className="space-y-4">
           <InferenceIndicator semantic={semantic?.status ?? null} />

@@ -285,7 +285,7 @@ test('axe pass: 375 wide with details open', async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
-test('with no live source the shell is honest and the assistant still works', async ({ page }) => {
+test('with no live source the shell is honest, and the Assistant opens and says no AI provider is connected', async ({ page }) => {
   await page.addInitScript(() => {
     (window as unknown as { __scenario: unknown }).__scenario = { shell: true };
   });
@@ -300,28 +300,16 @@ test('with no live source the shell is honest and the assistant still works', as
   await page.getByRole('link', { name: 'Settings', exact: true }).first().click();
   await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: 'Assistant' }).click();
   await expect(page.getByRole('heading', { name: 'Assistant', level: 1 })).toBeVisible();
-  await page.getByRole('button', { name: 'Generate draft' }).click();
-  const output = page.getByRole('region', { name: 'Draft output' });
-  await expect(output.getByTestId('output-list')).toBeVisible();
-
-  // Moving between tabs does not discard the draft.
-  // The run summary is in the Boards menu (T5.12).
-  await page.getByTestId('top-bar-boards').click();
-  await page.getByRole('link', { name: 'Run summary' }).click();
-  await expect(page.getByRole('heading', { name: 'Run summary', level: 1 })).toBeVisible();
-  // The Assistant is in the Settings menu for now (T5.12).
-  await page.getByRole('link', { name: 'Settings', exact: true }).first().click();
-  await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: 'Assistant' }).click();
-  await expect(output.getByTestId('output-list')).toBeVisible();
+  // V1: no AI provider is connected, so there is no draft to make (drafts and their handoff return in V2).
+  await expect(page.getByTestId('no-provider')).toHaveText('No AI provider connected. Settings › Providers.');
+  await expect(page.getByRole('button', { name: 'Generate draft' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
 
   // Axe on the assistant inside the shell.
   await expectNoAxeViolations(page);
   // One theme since T5.12 round 2 (the reference's cream and ink): there is no toggle, and the page reports the theme in use.
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await expectNoAxeViolations(page);
 });
-
 for (const failure of ['render', 'chunk']) {
   test(`an assistant ${failure} failure is contained by the route boundary`, async ({ page }) => {
     await page.addInitScript((f) => {

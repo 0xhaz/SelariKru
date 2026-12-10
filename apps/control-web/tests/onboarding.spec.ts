@@ -284,12 +284,12 @@ test.describe('behaviour', () => {
     await expect(page.getByText(/a run is refused/)).toBeVisible();
   });
 
-  test('the assistant proposal is labelled unsaved and needs a human action', async ({ page }) => {
+  test('V1: the goal step\'s assist says no AI provider is connected, and the goal is still written and saved by hand', async ({ page }) => {
     await open(page, base, '#/onboarding?id=proj_1');
     await page.getByRole('navigation', { name: 'Setup steps' }).getByRole('button', { name: 'Goal', exact: true }).click();
-    await page.getByText('Draft this with the assistant').click();
-    await expect(page.getByTestId('assist-route-text')).toContainText('Device preferred');
-    await expect(page.getByRole('button', { name: 'Draft a suggestion' })).toBeEnabled();
+    await expect(page.getByTestId('no-provider')).toHaveText('No AI provider connected. Settings › Providers.');
+    await expect(page.getByText('Draft this with the assistant')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Save and continue' })).toBeEnabled();
   });
 
   test('demo data can never pass readiness', async ({ page }) => {

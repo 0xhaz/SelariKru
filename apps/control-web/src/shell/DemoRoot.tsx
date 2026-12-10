@@ -6,7 +6,6 @@ import { useDemoSession } from './demo-session.ts';
 import { AppShell } from './AppShell.tsx';
 import { OnboardingView } from '../features/onboarding/OnboardingView.tsx';
 import { createDemoOnboardingApi } from '../features/onboarding/demo-api.ts';
-import { createDemoSdk } from '../features/hybrid/demo-sdk.ts';
 
 const params = (): URLSearchParams => new URLSearchParams(window.location.search);
 
@@ -44,11 +43,9 @@ function DevPanel({ session, fixtureId, onFixture, onRestart, playback }: { sess
   );
 }
 
-/** Dev only (`?demo`). No sign-in and no Firebase: the mock makes no network calls, and the live assistant is not mounted over it. */
+/** Dev only (`?demo`). No sign-in and no Firebase: the mock makes no network calls, and no AI runs (every AI action says no provider is connected). */
 export default function DemoRoot() {
   const demoOnboarding = useMemo(() => createDemoOnboardingApi(), []);
-  // The task agents run through the real adapter over a stand-in SDK: no model and no network, and every answer is labelled demo data.
-  const agentRuntime = useMemo(() => ({ sdk: createDemoSdk(), simulated: true }), []);
   const [fixtureId, setFixtureId] = useState(() => params().get('fixture') ?? 'healthy-parallel-work');
   const { session, project, store, playback } = useDemoSession(fixtureId);
 
@@ -62,6 +59,6 @@ export default function DemoRoot() {
   const leave = new URL(window.location.href);
   leave.search = '';
   return (
-    <AppShell store={store} mode="mock" agentRuntime={agentRuntime} projectLabel={project.name} assistant={null} onboarding={<OnboardingView api={demoOnboarding} adapter={null} hold={null} mode="mock" leaveDemoHref={leave.href} />} leaveDemoHref={leave.href} playback={playback} devPanel={<DevPanel session={session} fixtureId={project.fixtureId} onFixture={changeFixture} onRestart={store.getState().restart} playback={playback} />} />
+    <AppShell store={store} mode="mock" projectLabel={project.name} assistant={null} onboarding={<OnboardingView api={demoOnboarding} adapter={null} hold={null} mode="mock" leaveDemoHref={leave.href} />} leaveDemoHref={leave.href} playback={playback} devPanel={<DevPanel session={session} fixtureId={project.fixtureId} onFixture={changeFixture} onRestart={store.getState().restart} playback={playback} />} />
   );
 }

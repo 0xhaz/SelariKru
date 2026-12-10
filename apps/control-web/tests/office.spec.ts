@@ -260,7 +260,7 @@ test.describe('settings tabs', () => {
     await spied(page, 'healthy-parallel-work', '#/settings');
     const tabs = page.getByRole('navigation', { name: 'Settings sections' });
     // H9: the hackathon build (coding workers off) has no MCP section; settings.spec.ts shows it with coding workers on.
-    await expect(tabs.getByRole('link')).toHaveText([/^Team/, /Knowledge and skills/, /^Workflow/, /^Stack/, /^Sandbox/, /^Boards/, /^Project/, 'Team fleet', 'Assistant', 'New project']);
+    await expect(tabs.getByRole('link')).toHaveText([/^Team/, /Knowledge and skills/, /^Providers/, /^Workflow/, /^Stack/, /^Sandbox/, /^Boards/, /^Project/, 'Team fleet', 'Assistant', 'New project']);
     // Team: workers, models and Bounded autonomy, with the same controls Overview has.
     await expect(tabs.getByRole('link', { name: 'Team', exact: true })).toHaveAttribute('aria-current', 'page');
     await expect(page.getByTestId('settings-workers').getByRole('listitem')).toHaveCount(2);
@@ -539,33 +539,6 @@ test.describe('H7 fix round 3: a loop never strands a robot', () => {
     expect(after.walking).toBe(0);
     expect([after.x, after.y]).toEqual([after.seatX, after.seatY]);
   });
-});
-
-test('H7 fix round 4: the roof\'s device box lights on a device record and its cloud box on a cloud record, expected while in flight', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.addInitScript(() => { (window as unknown as { __scenario: unknown }).__scenario = { spiedFixture: 'feature-delivery', holdAgents: true }; });
-  await page.goto('/tests/harness/index.html#/pipeline');
-  type Roof = { roofLook(place: 'device' | 'cloud'): string; world: { summary: string } };
-  const look = (place: 'device' | 'cloud') => page.evaluate((p) => (window as unknown as { __selarikruOffice: Roof }).__selarikruOffice.roofLook(p), place);
-  await page.locator('[data-testid="pipeline-row"][data-task-id="feature-delivery.search"]').getByRole('button', { name: 'Search index' }).click();
-  const inspector = page.getByTestId('task-inspector');
-  const criteria = inspector.locator('[data-testid="agent-action"][data-kind="criteria"]');
-  await criteria.getByRole('button', { name: 'Draft criteria' }).click();
-  await expect.poll(() => look('device')).toBe('expected');
-  await expect(page.getByTestId('office-canvas')).toHaveAttribute('aria-label', /Roof: .* In flight: 1 expected on this device\./);
-  await page.evaluate(() => window.__releaseAgents!());
-  await expect(criteria.getByTestId('agent-result')).toContainText('Ran on this device');
-  await expect.poll(() => look('device')).toBe('observed');
-  expect(await look('cloud')).not.toBe('observed');
-  await page.evaluate(() => { (window as unknown as { __holdAgentsAgain: () => void }).__holdAgentsAgain(); });
-  const breakdown = inspector.locator('[data-testid="agent-action"][data-kind="breakdown"]');
-  await breakdown.getByLabel('Use cloud for this call').check();
-  await breakdown.getByRole('button', { name: 'Break down' }).click();
-  await expect.poll(() => look('cloud')).toBe('expected');
-  await page.evaluate(() => window.__releaseAgents!());
-  await expect(breakdown.getByTestId('agent-result')).toContainText('Ran in the cloud');
-  await expect.poll(() => look('cloud')).toBe('observed');
-  await expect(page.getByTestId('office-canvas')).toHaveAttribute('aria-label', /Roof: \d+ tasks? on this device, \d+ in the cloud, \d+ fell back\./);
 });
 
 test.describe('H9: the office floor, a grid of desks, a shared table and a kopitiam', () => {

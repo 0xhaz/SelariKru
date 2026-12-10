@@ -48,10 +48,11 @@ export function topBarHomeOf(route: Route): 'office' | TopMenu {
   return 'Boards';
 }
 
-export type SettingsTab = 'team' | 'workflow' | 'stack' | 'mcp' | 'sandbox' | 'boards' | 'project';
+export type SettingsTab = 'team' | 'providers' | 'workflow' | 'stack' | 'mcp' | 'sandbox' | 'boards' | 'project';
 
 export const SETTINGS_TABS: readonly { readonly id: SettingsTab; readonly label: string; readonly hint: string }[] = [
   { id: 'team', label: 'Team', hint: 'Workers, models, limits, skills' },
+  { id: 'providers', label: 'Providers', hint: 'The AI your team uses' },
   { id: 'workflow', label: 'Workflow', hint: 'Review, merge, PR, replan' },
   { id: 'stack', label: 'Stack', hint: 'Frameworks and tools' },
   { id: 'mcp', label: 'MCP', hint: 'Connections for workers' },
