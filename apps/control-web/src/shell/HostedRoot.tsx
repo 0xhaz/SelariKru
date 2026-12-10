@@ -14,7 +14,7 @@ const AssistantPanel = lazy(() => import('../features/assistant/AssistantPanel.t
  */
 export default function HostedRoot() {
   const fixtureId = new URLSearchParams(window.location.search).get('fixture') ?? 'feature-delivery';
-  // The hosted demo opens on the project that uses every route (Local only, Local first, Cloud first, Cloud only, a restricted lock), as the tour does.
+  // The hosted demo opens on the tour's demo project.
   const { session, project, store, playback } = useDemoSession(fixtureId);
   const hold = useMemo(() => new RestrictedDraftHold(), []);
   const onboardingApi = useMemo(() => createDemoOnboardingApi({ reviewLocally: true }), []);

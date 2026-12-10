@@ -52,7 +52,7 @@ test('Talk to the PM says no AI provider is connected, once, in place of its que
   await expect(panel.getByTestId('no-provider')).toHaveText(NO_PROVIDER);
   // T1.2b: neutral copy, with no hybrid in it.
   await expect(panel).toContainText('The Project Manager coordinates the workers');
-  await expect(panel).toContainText('Connecting an AI provider for it arrives in a later release.');
+  await expect(panel).toContainText('In a later release, connecting an AI provider in Settings › Providers lets it plan the run');
   await expect(panel).not.toContainText(/Firebase|Gemini|web research/i);
   await expect(page.getByTestId('pm-question')).toHaveCount(0);
   await expect(page.getByTestId('pm-brief')).toHaveCount(0);

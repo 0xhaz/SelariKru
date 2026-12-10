@@ -162,7 +162,7 @@ export function DecisionsView({ connection, error, model, failure, confirmedAt, 
     const keyId = `${card.id}:${action.id}:${card.fingerprint}`;
     const idempotencyKey = keys.current.get(keyId) ?? `decision-${crypto.randomUUID()}`;
     keys.current.set(keyId, idempotencyKey);
-    // The pull request description chosen in a task's AI actions goes with the open request (H5).
+    // A pull request description, when one is set for the run (features/owner/pr-body.ts), goes with the open request (H5). V1: nothing sets one.
     const command = withPrBody({ ...action.intent, idempotencyKey } as AuthorizedViewCommand, prBodies.getState().prBody, prBodies.getState().prBodyFrom);
     // The next item in the order shown: what workers ask first, then the rest.
     const shown = cards ? [...cards.filter((c) => FROM_WORKERS.has(c.kind)), ...cards.filter((c) => !FROM_WORKERS.has(c.kind))] : [];

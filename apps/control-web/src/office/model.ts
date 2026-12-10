@@ -278,9 +278,6 @@ export function buildOfficeWorld(snapshot: ProjectViewSnapshot, team: TeamModel,
     summary += sandboxes.length > 0 ? ` Sandbox running at the desk of: ${sandboxes.join(', ')}.` : ' No sandbox is running.';
   }
   if (notStarted.length > 0) summary += ` +${notStarted.length} role${notStarted.length === 1 ? '' : 's'} without a worker (${notStarted.map((a) => a.name).join(', ')}): Team settings gives ${notStarted.length === 1 ? 'it one' : 'each one'}.`;
-  // The desk marks in words: where each task's last recorded AI call ran.
-  const marks = agents.flatMap((a) => (a.ai === null ? [] : [`${labelOf(a)} last AI call ran ${a.ai.place === 'cloud' ? 'in the cloud' : 'on this device'}${a.ai.fellBack ? (a.ai.place === 'cloud' ? ' (fell back from this device)' : ' (fell back from the cloud)') : ''}`]));
-  if (marks.length > 0) summary += ` Desk marks: ${marks.join('; ')}.`;
   const cues = team.rows.map((r): OfficeCue => {
     const taskId = r.task?.taskId ?? null;
     const t = taskId ? snapshot.tasks[taskId] : undefined;

@@ -459,3 +459,40 @@ test('H7 fix M6: a focused control on a deep green panel draws a gold ring, at l
   });
   expect(ring).toBeGreaterThanOrEqual(3);
 });
+
+/** True when the element is the one hit at its own centre (or holds it): it is on screen and on top. */
+async function onTop(target: Locator): Promise<boolean> {
+  return target.evaluate((el) => { const r = el.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return hit !== null && (el === hit || el.contains(hit)); });
+}
+
+// Ported from tests/hybrid.spec.ts (T1.2b fix round 1): nothing in it needs AI.
+test('round 2: every top-bar menu is fully on screen and on top at 390 px and at desktop width', async ({ page }) => {
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.addInitScript(() => { (window as unknown as { __scenario: unknown }).__scenario = { spiedFixture: 'feature-delivery' }; });
+    await page.goto('/tests/harness/index.html#/office');
+    const nav = page.getByRole('navigation', { name: 'Primary' });
+    // Round 3: each control is scrolled into view in the sideways nav first, then it and what it opens must be on screen and on top.
+    const reach = async (control: Locator, what: string): Promise<void> => {
+      await control.scrollIntoViewIfNeeded();
+      await expect(control, what).toBeInViewport({ ratio: 1 });
+      expect(await onTop(control), `${what} at ${width}`).toBe(true);
+    };
+    const boards = nav.getByRole('button', { name: /^Boards/ });
+    await reach(boards, 'Boards');
+    await boards.click();
+    await reach(nav.getByRole('link', { name: 'Benchmark' }), 'Boards › Benchmark');
+    // The open menu's both edges stay inside the 8 px gutter.
+    const edges = await nav.getByRole('link', { name: 'Benchmark' }).evaluate((el) => { const r = el.closest('ul')!.getBoundingClientRect(); return { left: r.left, right: r.right, width: window.innerWidth }; });
+    expect(edges.left, `menu left at ${width}`).toBeGreaterThanOrEqual(8);
+    expect(edges.right, `menu right at ${width}`).toBeLessThanOrEqual(edges.width - 8);
+    await page.keyboard.press('Escape');
+    const terminal = nav.getByRole('button', { name: 'Terminal' });
+    await reach(terminal, 'Terminal');
+    await terminal.click();
+    await reach(nav.getByRole('link', { name: /terminal$/ }).first(), 'Terminal › first worker');
+    await page.keyboard.press('Escape');
+    await reach(nav.getByRole('link', { name: 'Settings', exact: true }), 'Settings');
+    await reach(nav.getByTestId('action-items'), 'Action items');
+  }
+});

@@ -15,7 +15,11 @@ export type OwnerSource = Pick<EngineeringDataSource, 'getTaskContextSize' | 're
 export interface OwnerCommands {
   /** Accepts criteria through the replan path. */
   readonly reviseCriteria: ((request: CriteriaRevisionRequest) => Promise<CriteriaRevisionResult>) | null;
-  /** Accepts a checked patch proposal for the no-model apply worker (H5). `round`: 1 for the first accept, the next round after a failed apply or a replacement. */
+  /**
+   * Accepts a checked patch proposal for the no-model apply worker (H5). `round`: 1 for the first accept, the next round after a failed apply or a replacement.
+   * No client-side check here: whoever builds the proposal must never build one from a locked (restricted), unreported or diff-less result, as hybrid's
+   * `acceptedFrom` refused with `proposal_not_acceptable`. The server still refuses restricted applies.
+   */
   readonly acceptPatch: ((proposal: AcceptedProposal, round: number) => Promise<ProposalAcceptReceipt>) | null;
   /** Where an accepted patch proposal is now, read from the server. Null: never accepted, or the source cannot say. */
   readonly proposalState: ((taskId: string, proposalId: string) => Promise<ProposalAcceptReceipt | null>) | null;

@@ -491,6 +491,47 @@ test('H7 fix round 2: the demo plays at 1x and pauses when reduced motion turns 
   await expect(page.getByTestId('demo-play')).toHaveText('Play');
 });
 
+test.describe('H7 fix round 3: a loop never strands a robot', () => {
+  test.use({ reducedMotion: 'no-preference' });
+  type Live = {
+    world: { epoch: string; cues: { agentId: string }[] };
+    layout: { ox: number; oy: number; desks: { agentId: string; seat: [number, number] }[] };
+    bots: Map<string, { x: number; y: number; path: unknown[]; queue: { current(): unknown; push(steps: unknown[]): void } }>;
+    setWorld(w: unknown): void;
+  };
+  // T1.2b fix round 1: re-expressed with a claim's errand (to the PLAN table and back); it used to use a cloud call.
+  test('a robot mid-errand is back at its desk at once when a new epoch starts, with no walk in from the door', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await spied(page, 'healthy-parallel-work');
+    await expect.poll(() => page.evaluate(() => Boolean((window as unknown as { __selarikruOffice?: Live }).__selarikruOffice?.world))).toBe(true);
+    const id = await page.evaluate(() => {
+      const s = (window as unknown as { __selarikruOffice: Live }).__selarikruOffice;
+      const who = s.world.cues[0]!.agentId;
+      s.bots.get(who)!.queue.push([{ to: 'plan', linger: 30, emote: 'talk' }, { to: 'seat' }]);
+      return who;
+    });
+    // Partway there: walking, away from its desk.
+    await expect.poll(() => page.evaluate((who) => {
+      const s = (window as unknown as { __selarikruOffice: Live }).__selarikruOffice;
+      const b = s.bots.get(who)!;
+      const seat = s.layout.desks.find((d) => d.agentId === who)!.seat;
+      return b.path.length > 0 && Math.hypot(b.x - (s.layout.ox + seat[0] * 16 + 8), b.y - (s.layout.oy + seat[1] * 16 + 8)) > 24;
+    }, id), { timeout: 10_000 }).toBe(true);
+    const after = await page.evaluate((who) => {
+      const s = (window as unknown as { __selarikruOffice: Live }).__selarikruOffice;
+      const w = s.world;
+      // The loop wraps mid-walk: the new epoch clears the errand.
+      s.setWorld({ ...w, epoch: `${w.epoch}-loop` });
+      const b = s.bots.get(who)!;
+      const seat = s.layout.desks.find((d) => d.agentId === who)!.seat;
+      return { errand: b.queue.current(), walking: b.path.length, x: Math.round(b.x), y: Math.round(b.y), seatX: s.layout.ox + seat[0] * 16 + 8, seatY: s.layout.oy + seat[1] * 16 + 8 };
+    }, id);
+    expect(after.errand).toBeNull();
+    expect(after.walking).toBe(0);
+    expect([after.x, after.y]).toEqual([after.seatX, after.seatY]);
+  });
+});
+
 test.describe('H9: the office floor, a grid of desks, a shared table and a kopitiam', () => {
   type Tile = [number, number];
   type Live = {

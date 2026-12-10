@@ -1,7 +1,7 @@
 // A robot's errands (H7 fix): walks that follow real events only (office/events.ts says which). SelariKru's own.
 //
 // An errand is a list of steps. A robot runs one errand at a time, one step at a time: it walks to the step's place, lingers there (showing an emote
-// or carrying a tiffin if the step says so), then takes the next step. A held step (a roof box while the worker's AI call is in flight) waits until it is released.
+// or carrying a tiffin if the step says so), then takes the next step.
 
 import { officeEvents } from '../events.ts';
 import type { OfficeWorld } from '../model.ts';
@@ -21,8 +21,6 @@ export interface ErrandStep {
   readonly emote?: ErrandEmote;
   /** Carries a tiffin while walking to this step. */
   readonly carry?: boolean;
-  /** Waits here until `release(hold)`: on the roof while the worker's AI call is in flight. */
-  readonly hold?: 'call';
   /** P1: the worker a `pmDelegate` step walks to. */
   readonly agentId?: string;
 }
@@ -49,49 +47,32 @@ export class ErrandQueue {
     if (this.current() && this.arrivedAt === null) this.arrivedAt = now;
   }
 
-  /** Moves on once the current step has lingered long enough, unless it is held. */
+  /** Moves on once the current step has lingered long enough. */
   tick(now: number): void {
     const step = this.current();
-    if (!step || this.arrivedAt === null || step.hold) return;
+    if (!step || this.arrivedAt === null) return;
     if (now - this.arrivedAt >= (step.linger ?? 0)) this.next();
   }
 
-  /** Lets a held step go: the robot comes back to its seat, then carries on with what is queued. */
-  release(hold: 'call'): void {
-    const first = this.errands[0];
-    if (first) {
-      const at = first.findIndex((s) => s.hold === hold);
-      if (at >= 0) { first.splice(at, 1, { to: 'seat' }); if (at === 0) this.arrivedAt = null; }
-    }
-    for (const errand of this.errands.slice(1)) {
-      const at = errand.findIndex((s) => s.hold === hold);
-      if (at >= 0) errand.splice(at, 1);
-    }
-    this.errands = this.errands.filter((e) => e.length > 0);
-  }
-
-  /** Drops every errand, held ones included (round 3: a new epoch starts with no errand at all). */
+  /** Drops every errand (round 3: a new epoch starts with no errand at all). */
   clear(): void {
     this.errands = [];
     this.arrivedAt = null;
   }
 
-  /** A worker that needs you stops its walks and goes back to its desk. A held roof visit is dropped too: the call ended or will be released. */
+  /** A worker that needs you stops its walks and goes back to its desk. */
   needsYou(): void {
     this.errands = [[{ to: 'seat' }]];
     this.arrivedAt = null;
   }
 
   /**
-   * Reduced motion: no walking. Returns where the robot should be placed, which is where its errands end; a held step stays current, since that is
-   * where it is until released.
+   * Reduced motion: no walking. Returns where the robot should be placed, which is where its errands end.
    */
   settle(): ErrandPlace | null {
     let place: ErrandPlace | null = null;
     while (this.errands.length > 0) {
       const errand = this.errands[0]!;
-      const held = errand.find((s) => s.hold);
-      if (held) { this.errands = [[held]]; this.arrivedAt = 0; return held.to; }
       for (const s of errand) if (s.to !== 'here') place = s.to;
       this.errands.shift();
     }

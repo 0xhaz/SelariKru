@@ -11,7 +11,7 @@ export function PmPanel() {
     <section aria-labelledby={`${id}-h`} className="space-y-4" data-testid="pm-panel">
       <div>
         <h1 id={`${id}-h`} className="text-2xl font-semibold tracking-tight">Talk to the Project Manager</h1>
-        <p className="mt-1 max-w-prose text-muted">The Project Manager coordinates the workers: it plans the run with you and proposes who takes each task. Every proposal waits for you to accept it. Connecting an AI provider for it arrives in a later release.</p>
+        <p className="mt-1 max-w-prose text-muted">The Project Manager coordinates the workers. In a later release, connecting an AI provider in Settings › Providers lets it plan the run and propose who takes each task.</p>
       </div>
       <NoProvider />
     </section>

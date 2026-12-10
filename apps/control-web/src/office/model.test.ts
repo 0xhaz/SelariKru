@@ -190,7 +190,7 @@ describe('where each robot\'s AI call runs (H4)', () => {
   it('a desk shows the device or cloud mark of its task\'s last call, and none before any call', () => {
     const w = buildOfficeWorld(s, team, 'P');
     expect(w.agents.find((a) => a.id === 'w1')!.ai).toEqual({ place: 'device', state: 'observed' });
-    expect(w.summary).toMatch(/last AI call ran on this device/i);
+    expect(w.summary).not.toMatch(/AI call|on this device|cloud/i);
     expect(w.agents.find((a) => a.id === 'w2')!.ai).toBeNull();
   });
 
@@ -199,7 +199,6 @@ describe('where each robot\'s AI call runs (H4)', () => {
     const f = snapshotOf({ tasks: [task('a', { route: fell(route('IN_CLOUD')) })], workers: [worker('w1', { taskId: 'a' })] });
     const w = buildOfficeWorld(f, buildTeam(f, NOW, NOW, {}), 'P');
     expect(w.agents[0]!.ai).toEqual({ place: 'cloud', state: 'observed', fellBack: true });
-    expect(w.summary).toMatch(/last AI call ran in the cloud \(fell back from this device\)/i);
   });
 });
 

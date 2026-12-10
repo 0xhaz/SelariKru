@@ -19,19 +19,6 @@ describe('a robot\'s errands run one at a time (H7 fix)', () => {
     expect(q.current()).toBeNull();
   });
 
-  it('a held step waits on the roof until it is released, then the next errand runs', () => {
-    const q = new ErrandQueue();
-    q.push([{ to: 'roofCloud', hold: 'call' }]);
-    q.push([{ to: 'prs' }]);
-    q.arrived(0);
-    q.tick(60);
-    expect(q.current()).toEqual({ to: 'roofCloud', hold: 'call' });
-    q.release('call');
-    expect(q.current()?.to).toBe('seat');
-    q.arrived(61); q.tick(61);
-    expect(q.current()?.to).toBe('prs');
-  });
-
   it('a worker that needs you drops its walks and stays at its desk', () => {
     const q = new ErrandQueue();
     q.push([{ to: 'prs', linger: 1 }, { to: 'seat' }]);
@@ -46,14 +33,11 @@ describe('a robot\'s errands run one at a time (H7 fix)', () => {
     q.push([{ to: 'plan', linger: 1 }, { to: 'seat' }]);
     expect(q.settle()).toBe('seat');
     expect(q.current()).toBeNull();
-    q.push([{ to: 'roofCloud', hold: 'call' }]);
-    expect(q.settle()).toBe('roofCloud');
-    expect(q.current()).toEqual({ to: 'roofCloud', hold: 'call' });
   });
 
-  it('round 3: clear() drops everything, held roof steps included, so a loop never leaves a robot on the roof', () => {
+  it('round 3: clear() drops everything, so a loop never leaves a robot mid-errand', () => {
     const q = new ErrandQueue();
-    q.push([{ to: 'roofCloud', hold: 'call' }]);
+    q.push([{ to: 'plan', linger: 1 }, { to: 'seat' }]);
     q.push([{ to: 'prs' }]);
     q.arrived(0);
     q.clear();
