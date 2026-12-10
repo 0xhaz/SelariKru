@@ -11,8 +11,6 @@ export type OfficeEvent =
   | { readonly kind: 'claimed'; readonly agentId: string }
   /** The worker's task has a new revision (a replan). */
   | { readonly kind: 'replanned'; readonly agentId: string }
-  /** A new conforming record says the call fell back from this device to the cloud. */
-  | { readonly kind: 'fellBackToCloud'; readonly agentId: string }
   /** The worker's attempt ended well: its change set is published. */
   | { readonly kind: 'published'; readonly agentId: string }
   | { readonly kind: 'prOpened'; readonly agentIds: readonly string[]; readonly num: number }
@@ -42,7 +40,6 @@ export function officeEvents(prev: OfficeWorld | null, next: OfficeWorld): Offic
     if (c.attemptId !== null && c.attemptRunning && c.attemptId !== b.attemptId) out.push({ kind: 'claimed', agentId: id });
     else if (c.taskId !== null && c.taskId === b.taskId && c.taskRevision !== null && b.taskRevision !== null && c.taskRevision > b.taskRevision) out.push({ kind: 'replanned', agentId: id });
     if (c.attemptId !== null && c.attemptId === b.attemptId && b.attemptRunning && !c.attemptRunning && c.attemptOutcome === 'succeeded') out.push({ kind: 'published', agentId: id });
-    if (c.recordId !== null && c.recordId !== b.recordId && c.fellBackToCloud) out.push({ kind: 'fellBackToCloud', agentId: id });
     if (c.needsYou && !b.needsYou) out.push({ kind: 'needsYou', agentId: id });
   }
   if (next.planRunId !== null && next.planRunId === prev.planRunId && typeof next.planRevision === 'number' && typeof prev.planRevision === 'number' && next.planRevision > prev.planRevision) out.push({ kind: 'planAccepted', planRevision: next.planRevision });
@@ -82,7 +79,6 @@ export function errandFor(e: OfficeEvent): ErrandStep[] {
   switch (e.kind) {
     case 'claimed':
     case 'replanned': return [{ to: 'plan', linger: 1.2, emote: 'talk' }, { to: 'seat' }];
-    case 'fellBackToCloud': return [{ to: 'roofDevice', linger: 1 }, { to: 'roofCloud', linger: 2 }, { to: 'seat' }];
     case 'published': return [{ to: 'drop', carry: true, linger: 0.6, emote: 'ok' }, { to: 'seat' }];
     case 'prOpened': return [{ to: 'prs', linger: 1.5 }, { to: 'seat' }];
     case 'prMerged': return [{ to: 'here', emote: 'heart', linger: 2 }];

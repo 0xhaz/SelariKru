@@ -212,32 +212,6 @@ export function planBanner(p: Pen, l: OfficeLayout, title: string) {
   tag(p, fit(title.toUpperCase(), room), left + room / 2, board.y - 11, C.deep, C.gold);
 }
 
-/**
- * The desk's AI plate (H4, enlarged for video in H7): a chip for this device or a cloud for a cloud model, with its word (DEVICE or CLOUD), filled: where the
- * task's last recorded call ran. The office summary and the team cards say the same in words.
- */
-export function aiPlate(p: Pen, d: DeskSpot, ox: number, oy: number, ai: NonNullable<OfficeAgent['ai']>) {
-  const device = ai.place === 'device';
-  const word = device ? 'DEVICE' : 'CLOUD';
-  const ink = device ? C.device : C.cloudMark;
-  const paleInk = device ? C.deviceL : C.cloudMarkL;
-  const x = ox + d.x0 * 16 + 52;
-  const y = oy + d.y0 * 16 - 15;
-  const w = 22 + textW(word);
-  framed(p, x - 1, y - 1, w + 2, 14, C.ink, ink, 1);
-  const icon = { x: x + 2, y: y + 2 };
-  p.rect(icon.x, icon.y, 14, 8, paleInk);
-  if (device) {
-    framed(p, icon.x + 4, icon.y + 1, 6, 6, ink, paleInk, 1);
-    for (const pin of [2, 4]) { p.rect(icon.x + 2, icon.y + pin, 2, 1, ink); p.rect(icon.x + 10, icon.y + pin, 2, 1, ink); }
-  } else {
-    p.rect(icon.x + 2, icon.y + 4, 10, 3, ink);
-    p.rect(icon.x + 3, icon.y + 2, 4, 2, ink);
-    p.rect(icon.x + 6, icon.y + 1, 4, 3, ink);
-  }
-  text(p, word, x + 18, y + 4, C.white);
-}
-
 /** The uplink dish on the roof, unlit: scenery. V1: no AI call runs in the browser, so nothing lights it. */
 export function uplink(p: Pen, l: OfficeLayout) {
   const d = dishSpot(l);

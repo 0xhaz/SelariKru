@@ -44,7 +44,6 @@ describe('accepting criteria through the replan path', () => {
   it('a refused revision reads in plain words, by the refusal\'s code', () => {
     expect(revisionRefusal('stale_revision: the plan moved')).toMatch(/plan changed since/i);
     expect(revisionRefusal('task_not_replannable: a running task')).toMatch(/cannot take a new revision/i);
-    expect(revisionRefusal('route_locked_restricted: x')).toMatch(/restricted/i);
     for (const code of ['plan_invalid', 'path_not_allowed', 'criteria_not_covered', 'roles_not_covered', 'plan_over_run_budget', 'policy_denied']) {
       const text = revisionRefusal(`${code}: server words`);
       expect(text, code).toMatch(/not recorded/i);

@@ -113,7 +113,6 @@ export function replanConfirm(f: { readonly pendingApproval: boolean; readonly o
 const REVISION_REFUSALS: Readonly<Record<string, string>> = {
   stale_revision: 'The plan changed since this was read, so nothing was recorded. Draft the criteria again.',
   task_not_replannable: 'This task cannot take a new revision in its current state, so nothing was recorded.',
-  route_locked_restricted: 'This task reads restricted data, so a browser proposal does not revise it. Nothing was recorded.',
   proposal_from_restricted_context: 'These criteria came from a call whose context held restricted data, so they stay on this device. Nothing was recorded.',
   proposal_from_restricted_call: 'These criteria came from a call that read restricted data, so they stay on this device. Nothing was recorded.',
   criterion_unknown: 'A criterion in the proposal is not one this task has, so nothing was recorded.',

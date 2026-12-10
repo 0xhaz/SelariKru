@@ -242,7 +242,6 @@ function ResourcesPanel({ model }: { model: UsageModel }) {
         {usageStat('Input tokens', model.inputTokens, formatCount)}
         {usageStat('Output tokens', model.outputTokens, formatCount)}
         {usageStat('Worker time', model.workerSeconds, formatDuration)}
-        <Stat label="Assistant inference" value={model.assistant.requested} note={model.assistant.observed ?? undefined} />
       </dl>
     </Panel>
   );

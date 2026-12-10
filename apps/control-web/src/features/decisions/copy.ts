@@ -22,7 +22,8 @@ export interface RejectionView {
   readonly changed: boolean;
 }
 
-const REJECTION: Readonly<Record<NonNullable<CommandReceipt['rejection']>, RejectionView>> = {
+/** Every rejection code except `route_locked_restricted`, which T1.4c removes from the protocol; until then it reads as `not_allowed`. */
+const REJECTION: Readonly<Record<Exclude<NonNullable<CommandReceipt['rejection']>, 'route_locked_restricted'>, RejectionView>> = {
   stale_revision: { text: 'This request changed; review the updated details. Nothing was decided.', changed: true },
   scope_mismatch: { text: 'This request changed; review the updated details. Nothing was decided.', changed: true },
   approval_expired: { text: 'This request expired while you were deciding, so it was not granted. It can only be denied now.', changed: true },
@@ -57,7 +58,6 @@ const REJECTION: Readonly<Record<NonNullable<CommandReceipt['rejection']>, Rejec
   run_closed: { text: 'This run is finished or being cancelled, so its settings no longer change. Nothing was saved.', changed: true },
   outside_plan_scope: { text: 'A setting can only narrow the paths the accepted plan lists. A new path needs a plan revision. Nothing was saved.', changed: false },
   resume_refused: { text: 'Scheduling stays paused: the run has no budget left, no policy is loaded, or a lapsed lease is still being reconciled. Nothing was saved.', changed: false },
-  route_locked_restricted: { text: 'This task reads restricted data, so its AI steps stay on this device. Only a reclassification decision can change that. Nothing was saved.', changed: false },
   // H11: a worker name the rules refuse.
   name_empty: { text: 'A name needs at least one character. Nothing was saved.', changed: false },
   name_too_long: { text: 'A name can be at most 24 characters. Nothing was saved.', changed: false },
@@ -68,7 +68,7 @@ const REJECTION: Readonly<Record<NonNullable<CommandReceipt['rejection']>, Rejec
   role_pm_taken: { text: 'Another worker is already the Project Manager.', changed: false },
 };
 
-export const rejectionView = (rejection: CommandReceipt['rejection']): RejectionView => REJECTION[rejection ?? 'not_allowed'];
+export const rejectionView = (rejection: CommandReceipt['rejection']): RejectionView => (REJECTION as Readonly<Record<string, RejectionView>>)[rejection ?? 'not_allowed'] ?? REJECTION.not_allowed;
 export const NETWORK_MESSAGE = 'The server could not be reached, so we cannot say whether this was recorded. Trying again is safe.';
 /** Nothing left the browser: different from a request that went out and got no answer. */
 export const NOT_SENT_MESSAGE = 'Not sent: the connection dropped before this could go out, so nothing was decided.';

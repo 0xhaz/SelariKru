@@ -24,12 +24,6 @@ export interface OfficeAgent {
   readonly state: RobotState;
   readonly label: string;
   readonly taskTitle: string | null;
-  /**
-   * The desk's mark: where the task's last recorded AI call ran, as reported. Null: no call yet, the last one was blocked, or its source was not shown. `fellBack`
-   * (from the record's server-derived flag): the call ran on the other side from where its route sent it first. V1: no call runs in the browser, so no mark is
-   * ever a call in flight.
-   */
-  readonly ai: { readonly place: 'device' | 'cloud'; readonly state: 'observed'; readonly fellBack?: true } | null;
 }
 
 /** A sticky note on the plan wall. Columns: 0 to do, 1 doing, 2 verifying, 3 done. */
@@ -49,9 +43,6 @@ export interface OfficeCue {
   readonly attemptId: string | null;
   readonly attemptRunning: boolean;
   readonly attemptOutcome: string | null;
-  /** The task's last route record, and whether it was a conforming fallback to the cloud. */
-  readonly recordId: string | null;
-  readonly fellBackToCloud: boolean;
   readonly needsYou: boolean;
   /** H11: when the task it holds was last delegated, and under which accepted plan revision. */
   readonly delegatedAt?: string | null;
@@ -192,16 +183,6 @@ export function buildOfficeWorld(snapshot: ProjectViewSnapshot, team: TeamModel,
   const seen = new Map<string, number>();
   const roles = new Map<string, number>();
   for (const r of team.rows) roles.set(roleName(r.role), (roles.get(roleName(r.role)) ?? 0) + 1);
-  // The task's last reported source. Unknown is no mark: it is never shown as either side.
-  const aiMark = (taskId: string | null): OfficeAgent['ai'] => {
-    if (taskId === null) return null;
-    const last = snapshot.tasks[taskId]?.route?.lastObserved;
-    if (!last || last.status === 'blocked' || last.status === 'error') return null;
-    const place = last.observedSource === 'ON_DEVICE' ? 'device' : last.observedSource === 'IN_CLOUD' ? 'cloud' : null;
-    if (place === null) return null;
-    // Only a conforming record is an allowed fallback; a violation is never drawn as one (H7 fix I2).
-    return last.fellBack === true && last.conformance === 'conforms' ? { place, state: 'observed', fellBack: true } : { place, state: 'observed' };
-  };
   // H11: the Project Manager has the PLAN desk, not a worker desk; every other worker has a desk, lit when active and dimmed when not.
   const pmRow = team.rows.find((r) => r.role === PROJECT_MANAGER_ROLE) ?? null;
   const disabled = (id: string): boolean => snapshot.settings.some((x) => x.scope === 'runner' && x.key === id && x.field === 'enabled' && x.desired === false);
@@ -212,13 +193,13 @@ export function buildOfficeWorld(snapshot: ProjectViewSnapshot, team: TeamModel,
     const state = robotState(r, snapshot);
     const name = r.name ?? ((roles.get(base) ?? 0) > 1 ? `${base} ${n}` : base);
     const active = !disabled(r.workerId) && state !== 'offline' && state !== 'unknown';
-    return { id: r.workerId, name, roleLabel: roleLabel(r.role), active, color: colorOf(r.workerId), state, label: stateStyle[state].label, taskTitle: r.task?.title ?? null, ai: aiMark(r.task?.taskId ?? null) };
+    return { id: r.workerId, name, roleLabel: roleLabel(r.role), active, color: colorOf(r.workerId), state, label: stateStyle[state].label, taskTitle: r.task?.title ?? null };
   });
   // M10: a role the plan names that no worker holds yet has a desk too, "not started", with the role on its plate.
   const runNow = (planRunId !== null ? snapshot.runs[planRunId] ?? null : null) ?? currentRun(snapshot);
   const held = new Set(team.rows.filter((r) => r !== pmRow).map((r) => r.role).filter((r): r is string => typeof r === 'string'));
   const planRoles = [...new Set(Object.values(snapshot.tasks).filter((t) => runNow === null || t.runId === runNow.runId).map((t) => t.role).filter((r): r is string => typeof r === 'string' && r !== '' && r !== PROJECT_MANAGER_ROLE))].sort();
-  const notStarted = planRoles.filter((r) => !held.has(r)).map((r): OfficeAgent => ({ id: `role:${r}`, name: roleLabel(r), roleLabel: roleLabel(r), active: false, notStarted: true, color: '#8a7a6a', state: 'unknown', label: 'Not started', taskTitle: null, ai: null }));
+  const notStarted = planRoles.filter((r) => !held.has(r)).map((r): OfficeAgent => ({ id: `role:${r}`, name: roleLabel(r), roleLabel: roleLabel(r), active: false, notStarted: true, color: '#8a7a6a', state: 'unknown', label: 'Not started', taskTitle: null }));
   // The PM's name: its worker's, else the one the owner gave in Settings › Workflow (before any worker holds the role), else "Project Manager".
   const savedPmName = runNow ? snapshot.settings.find((x) => x.scope === 'run' && x.key === runNow.runId && x.field === 'pm_display_name')?.desired : undefined;
   const pm = { id: pmRow?.workerId ?? null, name: pmRow?.name ?? (typeof savedPmName === 'string' && savedPmName.trim() ? savedPmName.trim() : 'Project Manager') };
@@ -283,11 +264,9 @@ export function buildOfficeWorld(snapshot: ProjectViewSnapshot, team: TeamModel,
     const t = taskId ? snapshot.tasks[taskId] : undefined;
     const attemptId = snapshot.workers[r.workerId]?.attemptId ?? null;
     const attempt = attemptId ? snapshot.attempts[attemptId] : undefined;
-    const last = t?.route?.lastObserved ?? null;
     return {
       agentId: r.workerId, taskId, taskRevision: t?.revision ?? null, runId: t?.runId ?? null, attemptId,
       attemptRunning: attempt !== undefined && attempt.endedAt === null, attemptOutcome: attempt?.endedAt ? attempt.outcome : null,
-      recordId: last?.recordId ?? null, fellBackToCloud: last !== null && last.fellBack === true && last.conformance === 'conforms' && last.status === 'ok' && last.observedSource === 'IN_CLOUD',
       needsYou: agents.find((a) => a.id === r.workerId)?.state === 'needs_input',
       delegatedAt: t?.delegation?.at ?? null, delegatedPlanRevision: t?.delegation?.planRevision ?? null,
     };

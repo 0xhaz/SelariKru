@@ -11,7 +11,7 @@ import type { OfficeWorld } from '../model.ts';
  * table), `pmBoard` (in front of the plan board), `pmDelegate` (beside the worker named by the step) and `pmHome` (the shared table while a meeting is on,
  * else its seat at the PLAN desk).
  */
-export type ErrandPlace = 'plan' | 'table' | 'seat' | 'roofDevice' | 'roofCloud' | 'drop' | 'prs' | 'here' | 'pmTable' | 'pmBoard' | 'pmDelegate' | 'pmHome';
+export type ErrandPlace = 'plan' | 'table' | 'seat' | 'drop' | 'prs' | 'here' | 'pmTable' | 'pmBoard' | 'pmDelegate' | 'pmHome';
 export type ErrandEmote = 'talk' | 'mail' | 'ok' | 'heart';
 
 export interface ErrandStep {

@@ -1,4 +1,3 @@
-import { APPLY_WORKER_LABEL, isApplyAssignment } from '@selarikru/domain';
 import { workerIdentity } from './identity.ts';
 import { formatAge, formatCount, formatDuration, formatExact, formatUsd, type Tone } from '@selarikru/ui';
 import {
@@ -566,8 +565,8 @@ export interface TeamOptions {
 const NO_DETAIL: WorkerDetail = { summary: '', task: null, blockers: [], timeline: [], checks: [], artifacts: [], permissions: [], sandbox: [], usage: [] };
 
 /** Everything the Team view shows, derived from one snapshot. Pure; time and liveness are parameters. */
-/** H9 fix round 1 (H1): the apply worker has no model, and says what it does; a coding worker shows its model. */
-const modelWords = (a: { readonly provider: string; readonly model: string }): string => (isApplyAssignment(a) ? APPLY_WORKER_LABEL : a.model);
+/** A worker shows its model. */
+const modelWords = (a: { readonly provider: string; readonly model: string }): string => a.model;
 
 export function buildTeam(snapshot: ProjectViewSnapshot, nowMs: number, livenessAsOfMs: number | null, options: TeamOptions = {}): TeamModel {
   const workers = Object.values(snapshot.workers);

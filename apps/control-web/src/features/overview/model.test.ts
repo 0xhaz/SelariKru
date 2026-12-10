@@ -137,11 +137,6 @@ describe('usage', () => {
     const { snapshot, nowMs } = await fixtureSnapshot('healthy-parallel-work');
     expect(buildOverview(snapshot, nowMs, nowMs).usage.spend).toMatchObject({ total: '0.79', provenance: 'estimated' });
   });
-
-  it('labels an unused assistant as not used, and never as a location', async () => {
-    const { snapshot, nowMs } = await fixtureSnapshot('no-data');
-    expect(buildOverview(snapshot, nowMs, nowMs).usage.assistant).toEqual({ requested: 'Not used yet', observed: null });
-  });
 });
 
 describe('evidence', () => {

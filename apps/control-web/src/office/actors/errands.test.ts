@@ -51,7 +51,7 @@ describe('a robot\'s errands run one at a time (H7 fix)', () => {
 function pmWorld(over: Partial<OfficeWorld> = {}, workers: readonly string[] = ['w1', 'w2', 'w3', 'w4', 'w5', 'w6']): OfficeWorld {
   return {
     projectName: 'P', agents: [], planRunId: 'run', planRevision: 1, banner: null, runs: [], notes: [], leadLabel: 'PLAN', racks: [], running: 0, prs: [], parcels: [], verifying: false, summary: '',
-    cues: workers.map((agentId) => ({ agentId, taskId: null, taskRevision: null, runId: 'run', attemptId: null, attemptRunning: false, attemptOutcome: null, recordId: null, fellBackToCloud: false, needsYou: false })),
+    cues: workers.map((agentId) => ({ agentId, taskId: null, taskRevision: null, runId: 'run', attemptId: null, attemptRunning: false, attemptOutcome: null, needsYou: false })),
     resolvedApprovals: [], verdicts: [], delegations: [], epoch: 'p#1', pm: { id: null, name: 'Project Manager' }, meeting: { pm: false, why: null, agentIds: [] },
     ...over,
   } as OfficeWorld;

@@ -178,39 +178,6 @@ describe('the office world', () => {
   });
 });
 
-describe('where each robot\'s AI call runs (H4)', () => {
-  const route = (observed: 'ON_DEVICE' | 'IN_CLOUD' | null) => ({
-    effective: 'PREFER_ON_DEVICE', source: 'run', runDefault: 'PREFER_ON_DEVICE', override: null, overrideRevision: 0, lock: null, suggestion: { mode: 'PREFER_ON_DEVICE', rule: 'bounded_step', reason: 'r', locked: false },
-    lastObserved: observed === null ? null : { recordId: 'r', taskId: 'a', taskRevision: 1, requestId: 'q', stepKind: 'patch', callOverride: null, requestedMode: 'PREFER_ON_DEVICE', effectiveMode: 'PREFER_ON_DEVICE', policySource: 'run', locked: false,
-      observedSource: observed, fellBack: false, conformance: 'conforms', requestModeMismatch: false, status: 'ok', model: { cloudModel: 'm', sdkVersion: '1.0.0' }, timing: { totalMs: 1, firstOutputMs: null }, validation: 'passed', blockedReason: null, reportedBy: 'browser', trust: 'untrusted', reportedAt: iso(1) },
-  }) as never;
-  const s = snapshotOf({ tasks: [task('a', { route: route('ON_DEVICE') }), task('b', { route: route(null) })], workers: [worker('w1', { taskId: 'a' }), worker('w2', { taskId: 'b' })] });
-  const team = buildTeam(s, NOW, NOW, {});
-
-  it('a desk shows the device or cloud mark of its task\'s last call, and none before any call', () => {
-    const w = buildOfficeWorld(s, team, 'P');
-    expect(w.agents.find((a) => a.id === 'w1')!.ai).toEqual({ place: 'device', state: 'observed' });
-    expect(w.summary).not.toMatch(/AI call|on this device|cloud/i);
-    expect(w.agents.find((a) => a.id === 'w2')!.ai).toBeNull();
-  });
-
-  it('a call that fell back is an observed cloud mark that says so, from the record only (H7)', () => {
-    const fell = (r: ReturnType<typeof route>) => { const x = r as unknown as { lastObserved: Record<string, unknown> }; x.lastObserved = { ...x.lastObserved, fellBack: true }; return r; };
-    const f = snapshotOf({ tasks: [task('a', { route: fell(route('IN_CLOUD')) })], workers: [worker('w1', { taskId: 'a' })] });
-    const w = buildOfficeWorld(f, buildTeam(f, NOW, NOW, {}), 'P');
-    expect(w.agents[0]!.ai).toEqual({ place: 'cloud', state: 'observed', fellBack: true });
-  });
-});
-
-describe('a desk mark whose call was blocked is cleared', () => {
-  it('a blocked last record shows no mark, never the expected one', () => {
-    const r = { effective: 'PREFER_ON_DEVICE', source: 'run', runDefault: 'PREFER_ON_DEVICE', override: null, overrideRevision: 0, lock: null, suggestion: { mode: 'PREFER_ON_DEVICE', rule: 'bounded_step', reason: 'r', locked: false },
-      lastObserved: { recordId: 'r', taskId: 'a', taskRevision: 1, requestId: 'q', stepKind: 'patch', callOverride: null, requestedMode: null, effectiveMode: 'PREFER_ON_DEVICE', policySource: 'run', locked: false, observedSource: 'UNKNOWN', fellBack: null, conformance: 'unverified', requestModeMismatch: false, status: 'blocked', model: { cloudModel: 'm', sdkVersion: '1.0.0' }, timing: { totalMs: 1, firstOutputMs: null }, validation: 'not_run', blockedReason: 'device_unavailable', reportedBy: 'browser', trust: 'untrusted', reportedAt: iso(1) } } as never;
-    const s = snapshotOf({ tasks: [task('a', { route: r })], workers: [worker('w1', { taskId: 'a' })] });
-    expect(buildOfficeWorld(s, buildTeam(s, NOW, NOW, {}), 'P').agents[0]!.ai).toBeNull();
-  });
-});
-
 describe('what the office world records for its events (H7 fix round 2)', () => {
   it('a resolved approval counts as answered only when a person granted or denied it; expired and superseded do not', () => {
     const s = snapshotOf({ tasks: [task('a')], workers: [worker('w1', { taskId: 'a' })] });

@@ -1,6 +1,6 @@
 import type { Tone } from '@selarikru/ui';
 import {
-  INFERENCE_LABELS, OBSERVED_SOURCE_LABELS, effectiveWorkerHealth, isBudgetStopped, isEmptyProject, usageFor, verifiedCounts,
+  effectiveWorkerHealth, isBudgetStopped, isEmptyProject, usageFor, verifiedCounts,
   type ProjectViewSnapshot, type RunView, type TaskView, type UsageTotal, type WorkerHealthReading, type WorkerView,
 } from '@selarikru/view-protocol';
 import { buildAttention, classifyBlock, isClosedTask, type AttentionItem } from './attention.ts';
@@ -65,8 +65,6 @@ export interface UsageModel {
   readonly outputTokens: UsageTotal;
   readonly workerSeconds: UsageTotal;
   readonly capacity: { readonly running: number; readonly local: number; readonly cloud: number; readonly unknown: number; readonly slots: number | null };
-  /** The browser assistant's own axis. `observed` is null when it has not run. */
-  readonly assistant: { readonly requested: string; readonly observed: string | null };
 }
 
 export interface OverviewModel {
@@ -260,10 +258,9 @@ function usage(snapshot: ProjectViewSnapshot): UsageModel {
     capacity.running += 1;
     capacity[w.execution] += 1;
   }
-  const { mode, observedSource } = snapshot.assistant;
   return {
     spend: usageFor(snapshot.usage, 'cost_usd'), inputTokens: usageFor(snapshot.usage, 'input_tokens'), outputTokens: usageFor(snapshot.usage, 'output_tokens'), workerSeconds: usageFor(snapshot.usage, 'worker_seconds'),
-    capacity, assistant: mode === null ? { requested: 'Not used yet', observed: null } : { requested: INFERENCE_LABELS[mode], observed: OBSERVED_SOURCE_LABELS[observedSource] },
+    capacity,
   };
 }
 

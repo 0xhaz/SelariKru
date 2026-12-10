@@ -45,22 +45,6 @@ export function drawFace(p: Pen, bot: Bot, state: RobotState, t: number) {
   }
 }
 
-/** The worker's small AI badge, on its shoulder: a chip for this device or a cloud for a cloud model, where its task's last recorded call ran. The desk mark and the office summary carry the same fact in words. */
-export function drawBadge(p: Pen, bot: Bot, ai: NonNullable<OfficeAgent['ai']>) {
-  const x = Math.round(bot.x) + 4;
-  const y = bot.headY + 8;
-  const fill = ai.place === 'device' ? C.device : C.cloudMark;
-  p.rect(x - 1, y - 1, 8, 7, C.ink);
-  p.rect(x, y, 6, 5, fill);
-  if (ai.place === 'device') {
-    p.rect(x + 2, y + 1, 2, 3, C.deviceL);
-    p.rect(x + 1, y + 2, 4, 1, C.deviceL);
-  } else {
-    p.rect(x + 1, y + 2, 4, 2, C.cloudMarkL);
-    p.rect(x + 2, y + 1, 2, 1, C.cloudMarkL);
-  }
-}
-
 /** A small signboard bubble over the head: a cream board on two posts. */
 function board(p: Pen, cx: number, y: number, fill: string = C.cream) {
   const x = Math.round(cx) - 6;

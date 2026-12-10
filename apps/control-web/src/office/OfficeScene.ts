@@ -9,7 +9,7 @@ import { Effects } from './actors/effects.ts';
 import { BeltPath, restingPlace, updateParcels, type Parcel } from './actors/parcels.ts';
 import { PlanNotes } from './actors/planNotes.ts';
 import * as live from './draw/live.ts';
-import { drawBadge, drawEmote, drawFace, drawNameTag, cornerMarks, footShadow } from './draw/overlay.ts';
+import { drawEmote, drawFace, drawNameTag, cornerMarks, footShadow } from './draw/overlay.ts';
 import { buildStatic } from './draw/static.ts';
 import { pmCanvases } from './draw/robots.ts';
 import { createPm, placePm, pmSpot, thinkPm, type PmContext } from './actors/pm.ts';
@@ -351,13 +351,6 @@ export class OfficeScene {
     for (const bot of this.bots.values()) {
       const state = this.stateOf(bot.config.id);
       const end = bot.queue.settle();
-      if (end === 'roofDevice' || end === 'roofCloud') {
-        Object.assign(bot, tileCentre(l, placeTile(bot, l, end)));
-        bot.path = [];
-        bot.seated = false;
-        bot.face = 'down';
-        continue;
-      }
       bot.errand = null;
       bot.pause = 0;
       bot.path = [];
@@ -495,10 +488,6 @@ export class OfficeScene {
     this.notes.update(world.notes, l.plan.board, this.dt, t, this.reducedMotion);
     this.notes.draw(p, world.notes, (id) => this.colorOf(id), t);
     for (const d of l.desks) live.deskLanterns(p, d, l.ox, l.oy, this.stateOf(d.agentId), t);
-    for (const d of l.desks) {
-      const ai = world.agents.find((a) => a.id === d.agentId)?.ai ?? null;
-      if (ai) live.aiPlate(p, d, l.ox, l.oy, ai);
-    }
     live.uplink(p, l);
     live.deliveryLane(p, l, t);
     for (const parcel of this.parcels) {
@@ -526,8 +515,6 @@ export class OfficeScene {
     for (const bot of bots) {
       const state = this.stateOf(bot.config.id);
       drawFace(p, bot, state, t);
-      const ai = world.agents.find((a) => a.id === bot.config.id)?.ai ?? null;
-      if (ai) drawBadge(p, bot, ai);
       drawEmote(p, bot, state, t, this.reducedMotion ? 0 : this.t);
       if (bot.carry !== null) live.carriedTiffin(p, bot.x, bot.headY - 4);
     }
