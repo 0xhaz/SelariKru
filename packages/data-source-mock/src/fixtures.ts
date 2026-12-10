@@ -1,5 +1,5 @@
 import type { ChangeRequestView } from '@selarikru/view-protocol';
-import { DEMO_ASSIGNMENT, FixtureBuilder, HUMAN, INTEGRATION, REAPER, figure, fixtureTime, scoped, type Fixture, type FixtureId } from './builder.ts';
+import { DEMO_ASSIGNMENT, FixtureBuilder, HUMAN, INTEGRATION, REAPER, figure, fixtureTime, type Fixture, type FixtureId } from './builder.ts';
 
 /**
  * Ten named scenarios. Each is a stream of real domain events (the payload fields the services emit today), a fixed start time, usage
@@ -10,7 +10,6 @@ import { DEMO_ASSIGNMENT, FixtureBuilder, HUMAN, INTEGRATION, REAPER, figure, fi
 const LOCAL = 'runner_local_1';
 const LOCAL2 = 'runner_local_2';
 const CLOUD = 'runner_cloud_1';
-const ASSISTANT_DEVICE = { mode: 'PREFER_ON_DEVICE', observedSource: 'on_device' } as const;
 /** The Project Manager, as the services record it on a delegation (H11). */
 const PM_AGENT = { kind: 'agent', id: 'pm' } as const;
 
@@ -28,8 +27,8 @@ function healthyParallelWork(): Fixture {
   b.plan(1, ['api', 'web']).ready('api', 5).start('api', 'att_api_1', 6, LOCAL, 'local', 'cloud').ready('web', 5).start('web', 'att_web_1', 7, CLOUD, 'cloud', 'cloud');
   b.complete('api', 'att_api_1', 135, LOCAL).verdict('api', 'att_api_1', 160, 'passed', { checkId: 'ci:api', summary: '38 of 38 checks passed' });
   return done(b, {
-    id: 'healthy-parallel-work', name: 'Healthy parallel work', startSec: 125, assistant: ASSISTANT_DEVICE,
-    description: 'Two workers run in parallel, one local sandbox and one cloud sandbox, both calling cloud models. The assistant runs on the device. Different axes.',
+    id: 'healthy-parallel-work', name: 'Healthy parallel work', startSec: 125,
+    description: 'Two workers run in parallel, one local sandbox and one cloud sandbox, both calling cloud models. Different axes.',
     usage: [
       ...tokens(b, 'api', 'att_api_1', 'estimated', 'worker_report', ['41200', '9100']),
       b.use('api', 'att_api_1', figure('cost_usd', '0.42', 'estimated', 'rate_card')),
@@ -51,7 +50,7 @@ function humanWait(): Fixture {
   b.emit('approval.granted', 150, { task: 'migrate', actor: HUMAN, payload: { approvalId: b.id('apr_docs_domain'), scopeHash: 'scope-docs-domain', actionHash: 'action-docs-domain' } });
   b.start('migrate', 'att_mig_2', 155, LOCAL, 'local', 'cloud', 2);
   return done(b, {
-    id: 'human-wait', name: 'Human wait', startSec: 90, assistant: ASSISTANT_DEVICE,
+    id: 'human-wait', name: 'Human wait', startSec: 90,
     description: 'One task waits for a person to record a decision on a destructive migration. Its worker shows waiting_human; the other keeps working.',
     usage: [b.use('migrate', 'att_mig_1', figure('cost_usd', '0.11', 'estimated', 'rate_card')), b.use('ui', 'att_ui_1', figure('cost_usd', '0.19', 'estimated', 'rate_card'))],
   });
@@ -65,7 +64,7 @@ function policyBlock(): Fixture {
   b.emit('placement.blocked', 7, { task: 'report', payload: { reason: 'approval_required:cloud_start', mode: 'local-first' } });
   b.emit('placement.blocked', 100, { task: 'report', payload: { reason: 'policy_denied:missing_budget_limit', mode: 'local-first' } });
   return done(b, {
-    id: 'policy-block', name: 'Policy block', startSec: 60, assistant: { mode: 'ONLY_ON_DEVICE', observedSource: 'on_device' },
+    id: 'policy-block', name: 'Policy block', startSec: 60,
     description: 'Two tasks cannot be placed: restricted data may not reach the cloud, and a cloud start needs approval. A missing budget blocks, it is never unlimited.',
     usage: [b.use('lint', 'att_lint_1', figure('cost_usd', '0.05', 'estimated', 'rate_card'))],
   });
@@ -81,7 +80,7 @@ function runnerLoss(): Fixture {
   b.emit('task.ready', 112, { task: 'api', attempt: 'att_api_1', bump: false, payload: { reason: 'lease_expired' } });
   b.start('api', 'att_api_2', 124, LOCAL2, 'local', 'cloud', 2);
   return done(b, {
-    id: 'runner-loss', name: 'Runner loss', startSec: 108, assistant: ASSISTANT_DEVICE,
+    id: 'runner-loss', name: 'Runner loss', startSec: 108,
     description: 'The local runner stopped answering. The worker shows disconnected with no activity invented; it is not shown idle or finished. The lease reaper then interrupts the attempt and a new one follows.',
     usage: [b.use('api', 'att_api_1', figure('cost_usd', null, 'unavailable', 'lease_reaper')), b.use('api', 'att_api_1', figure('worker_seconds', null, 'unavailable', 'lease_reaper'))],
   });
@@ -94,7 +93,7 @@ function longBuildStall(): Fixture {
   b.silence('att_web_1', 56, 100); // no heartbeat for 44 s, then it resumes
   b.complete('web', 'att_web_1', 130, LOCAL);
   return done(b, {
-    id: 'long-build-stall', name: 'Long-build stall', startSec: 95, assistant: ASSISTANT_DEVICE, reportsActivity: false,
+    id: 'long-build-stall', name: 'Long-build stall', startSec: 95, reportsActivity: false,
     description: 'No heartbeat for over 30 seconds, probably during a long build. That is a suspected stall: not a lost connection and not a failure. The task stays running; the heartbeat resumes later.',
     usage: [b.use('web', 'att_web_1', figure('cost_usd', '0.09', 'estimated', 'rate_card'))],
   });
@@ -113,7 +112,7 @@ function contractChange(): Fixture {
   b.emit('approval.granted', 140, { task: 'contract', actor: HUMAN, payload: { approvalId: b.id('apr_contract_v2'), scopeHash: 'scope-contract-v2', actionHash: 'action-contract-v2' } });
   b.start('contract', 'att_con_2', 150, CLOUD, 'cloud', 'cloud', 2);
   return done(b, {
-    id: 'contract-change', name: 'Contract change', startSec: 120, assistant: ASSISTANT_DEVICE,
+    id: 'contract-change', name: 'Contract change', startSec: 120,
     description: 'The plan moved to revision 2 and the UI task was replanned at revision 2. The contract task waits for a person to approve contract v2.',
     usage: [b.use('api', 'att_api_1', figure('cost_usd', '0.31', 'estimated', 'rate_card')), b.use('contract', 'att_con_1', figure('cost_usd', '0.06', 'estimated', 'rate_card'))],
   });
@@ -126,7 +125,7 @@ function failedCi(): Fixture {
   b.complete('api', 'att_api_1', 50, LOCAL).verdict('api', 'att_api_1', 90, 'failed', { checkId: 'ci:unit', summary: '3 of 41 tests failed' });
   b.start('api', 'att_api_2', 135, LOCAL, 'local', 'cloud', 2);
   return done(b, {
-    id: 'failed-ci', name: 'Failed CI', startSec: 100, assistant: ASSISTANT_DEVICE,
+    id: 'failed-ci', name: 'Failed CI', startSec: 100,
     description: 'The unit-test check failed. The failed check stays visible as evidence and the first attempt is recorded as failed. Policy scheduled a repair, so the task is ready again; the worker did not decide that.',
     usage: [...tokens(b, 'api', 'att_api_1', 'estimated', 'worker_report', ['52000', '11800']), b.use('api', 'att_api_1', figure('cost_usd', '0.58', 'estimated', 'rate_card'))],
   });
@@ -139,7 +138,7 @@ function expiredApproval(): Fixture {
   b.plan(1, ['docs']).ready('docs', 5).start('docs', 'att_docs_1', 6, CLOUD, 'cloud', 'cloud');
   b.emit('approval.requested', 40, { task: 'docs', attempt: 'att_docs_1', payload: { fence: 1, reason: 'The client changes its public response shape.', operation: 'breaking_api_change' } });
   return done(b, {
-    id: 'expired-approval', name: 'Expired approval', startSec: 700, assistant: { mode: 'PREFER_IN_CLOUD', observedSource: 'in_cloud' },
+    id: 'expired-approval', name: 'Expired approval', startSec: 700,
     description: 'An approval request passed its expiry. It reads as expired and the task stays awaiting approval; expiry is an explicit outcome and never a grant.',
     usage: [b.use('docs', 'att_docs_1', figure('cost_usd', '0.02', 'estimated', 'rate_card'))],
   });
@@ -156,7 +155,7 @@ function unknownCosts(): Fixture {
   b.emit('task.cancelled', 150, { task: 'batch', attempt: 'att_batch_1', actor: REAPER, payload: { reason: 'budget_exhausted', attemptId: b.id('att_batch_1'), cause: 'budget_exhausted' } });
   b.complete('api', 'att_api_1', 230, LOCAL);
   return done(b, {
-    id: 'unknown-costs', name: 'Unknown costs', startSec: 200, assistant: { mode: null, observedSource: 'unknown' },
+    id: 'unknown-costs', name: 'Unknown costs', startSec: 200,
     description: 'Some figures are observed, some estimated, some unavailable. Unavailable is unknown, never zero, so run totals stay unknown. One task was stopped for budget.',
     usage: [
       ...tokens(b, 'api', 'att_api_1', 'observed', 'provider_response', ['120400', '30210']),
@@ -174,7 +173,7 @@ function unknownCosts(): Fixture {
 
 function noData(): Fixture {
   return {
-    id: 'no-data', name: 'No data', projectId: 'demo-no-data', startSec: 0, modelCatalog: { status: 'none', detail: 'No runner has reported an installed harness, so no model can be assigned or started.', projectDefault: null, codingWorkers: 'off', providers: [] }, events: [], usage: [], assistant: { mode: null, observedSource: 'unknown' }, tasks: [], approvals: [], silences: {},
+    id: 'no-data', name: 'No data', projectId: 'demo-no-data', startSec: 0, modelCatalog: { status: 'none', detail: 'No runner has reported an installed harness, so no model can be assigned or started.', projectDefault: null, codingWorkers: 'off', providers: [] }, events: [], usage: [], tasks: [], approvals: [], silences: {},
     description: 'A project with no runs, tasks, workers or usage. Empty states render as empty, not as zeros.',
   };
 }
@@ -195,7 +194,7 @@ function mergeFlow(): Fixture {
   b.emit('change.merged', 100, { task: 'api', actor: INTEGRATION, payload: merged });
   b.emit('change.merged', 100, { task: 'web', actor: INTEGRATION, payload: merged });
   return done(b, {
-    id: 'merge-flow', name: 'Merge flow', startSec: 70, assistant: ASSISTANT_DEVICE,
+    id: 'merge-flow', name: 'Merge flow', startSec: 70,
     description: 'Every task is verified, so the run is ready for review. A human merges on GitHub; the merge is observed and the run becomes merged.',
     usage: [b.use('api', 'att_api_1', figure('cost_usd', '0.20', 'estimated', 'rate_card')), b.use('web', 'att_web_1', figure('cost_usd', '0.18', 'estimated', 'rate_card'))],
     changeRequests: [changeRequest(b)],
@@ -221,7 +220,7 @@ function decisionQueue(): Fixture {
   b.start('contract', 'att_contract_1', 10, LOCAL, 'local', 'cloud').emit('approval.requested', 45, { task: 'contract', attempt: 'att_contract_1', payload: { fence: 1, reason: 'The renewal response needs nextRenewalAt as a required field, so clients on v1 fail validation.', operation: 'breaking_api_change' } });
   b.start('migrate', 'att_migrate_1', 11, LOCAL2, 'local', 'cloud').emit('approval.requested', 60, { task: 'migrate', attempt: 'att_migrate_1', payload: { fence: 1, reason: 'Backfilling drops the legacy feedback_old table once rows are copied.', operation: 'destructive_data_migration' } });
   return done(b, {
-    id: 'decision-queue', name: 'Decision queue', startSec: 120, assistant: ASSISTANT_DEVICE,
+    id: 'decision-queue', name: 'Decision queue', startSec: 120,
     description: 'Three requests wait for a person: a cloud start, a breaking API change and a destructive data migration. The last two are advisory pauses.',
     usage: [b.use('contract', 'att_contract_1', figure('cost_usd', '0.12', 'estimated', 'rate_card'))],
   });
@@ -235,7 +234,7 @@ function changedRequest(): Fixture {
   b.emit('approval.requested', 20, { task: 'api', attempt: 'att_api_1', payload: { fence: 1, reason: 'The list endpoint renames its pagination fields.', operation: 'breaking_api_change' } });
   b.plan(2, ['api'], 60);
   return done(b, {
-    id: 'changed-request', name: 'Changed request', startSec: 90, assistant: ASSISTANT_DEVICE,
+    id: 'changed-request', name: 'Changed request', startSec: 90,
     description: 'A worker asked for approval at task revision 1, then the plan moved the task to revision 2. The request stays pending and cannot be decided as it stands.',
     usage: [],
   });
@@ -254,7 +253,7 @@ function budgetStop(): Fixture {
   b.ready('docs', 41).start('docs', 'att_docs_1', 42, LOCAL, 'local', 'cloud').stopping('docs', 75);
   b.emit('task.cancelled', 85, { task: 'docs', attempt: 'att_docs_1', actor: REAPER, payload: { reason: 'budget_exhausted', attemptId: b.id('att_docs_1'), cause: 'budget_exhausted' } });
   return done(b, {
-    id: 'budget-stop', name: 'Budget stop', startSec: 90, assistant: ASSISTANT_DEVICE,
+    id: 'budget-stop', name: 'Budget stop', startSec: 90,
     description: 'The run budget ran out while the search index was being built. The API is verified; the search index, its dependent UI and the changelog are not delivered.',
     usage: [b.use('search', 'att_search_1', figure('cost_usd', '2.50', 'estimated', 'rate_card')), b.use('api', 'att_api_1', figure('cost_usd', '0.42', 'estimated', 'rate_card'))],
   });
@@ -269,7 +268,7 @@ function integrationBlocked(): Fixture {
   b.emit('task.blocked', 70, { task: 'web', payload: { reason: 'verification_error' } });
   b.emit('task.blocked', 71, { task: 'docs', payload: { reason: 'assembly_infrastructure:git_failed' } });
   return done(b, {
-    id: 'integration-blocked', name: 'Integration blocked', startSec: 90, assistant: ASSISTANT_DEVICE,
+    id: 'integration-blocked', name: 'Integration blocked', startSec: 90,
     description: 'A worker hit a resource conflict, and the verifier and the assembly step could not finish. No worker needs to redo the finished work.',
     usage: [],
   });
@@ -287,7 +286,7 @@ function mergeReview(): Fixture {
   const b = new FixtureBuilder('merge-review', 1717);
   reviewable(b);
   return done(b, {
-    id: 'merge-review', name: 'Ready, no pull request', startSec: 70, assistant: ASSISTANT_DEVICE,
+    id: 'merge-review', name: 'Ready, no pull request', startSec: 70,
     description: 'Every task is verified and the candidate is assembled. A person opens the draft pull request; merging stays on GitHub.',
     usage: [],
   });
@@ -298,7 +297,7 @@ function mergedShaMismatch(): Fixture {
   reviewable(b);
   b.emit('change.proposed', 65, { actor: INTEGRATION, payload: { prNumber: 12, url: PR_URL } });
   return done(b, {
-    id: 'merged-sha-mismatch', name: 'Merged SHA mismatch', startSec: 90, assistant: ASSISTANT_DEVICE,
+    id: 'merged-sha-mismatch', name: 'Merged SHA mismatch', startSec: 90,
     description: 'GitHub reports the pull request merged, but the merged head is not the commit that was verified, so no merge is recorded.',
     usage: [], changeRequests: [changeRequest(b, { status: 'merged_sha_mismatch', observedHeadSha: 'a'.repeat(40), mergeCommitSha: 'd'.repeat(40), observedAt: fixtureTime(85) })],
   });
@@ -327,23 +326,7 @@ function featureDelivery(): Fixture {
   b.emit('task.delegated', 207, { task: 'search', actor: PM_AGENT, payload: { workerId: LOCAL, planRevision: 2, revision: 1 } });
   b.emit('placement.blocked', 245, { task: 'search', payload: { reason: 'approval_required:cloud_start', mode: 'local-first' } });
   return done(b, {
-    id: 'feature-delivery', name: 'Feature delivery', startSec: 200, assistant: ASSISTANT_DEVICE, budgetLimitUsd: 25,
-    // Every route mode is in use: the run default is Local first from onboarding; the contract runs Cloud only, the API Cloud first, the integration Local only, and
-    // the end-to-end checks read restricted data, so their AI steps are locked to the device (a planned local task, never one headed to a cloud worker). The list
-    // UI fell back to the cloud once; the integration's last source is unknown.
-    routes: {
-      runDefault: 'PREFER_ON_DEVICE',
-      tasks: {
-        [scoped('feature-delivery', 'brief')]: { inputChars: 900, observed: { sec: 20, stepKind: 'brief', source: 'ON_DEVICE', totalMs: 2400 } },
-        [scoped('feature-delivery', 'contract')]: { override: 'ONLY_IN_CLOUD', inputChars: 4200, observed: { sec: 60, stepKind: 'criteria', source: 'IN_CLOUD', totalMs: 1300 } },
-        [scoped('feature-delivery', 'api')]: { override: 'PREFER_IN_CLOUD', inputChars: 12000, observed: { sec: 120, stepKind: 'patch', source: 'IN_CLOUD', totalMs: 3100 } },
-        [scoped('feature-delivery', 'web')]: { inputChars: 2600, observed: { sec: 130, stepKind: 'patch', source: 'IN_CLOUD', totalMs: 2900 } },
-        [scoped('feature-delivery', 'search')]: { inputChars: 1800 },
-        [scoped('feature-delivery', 'e2e')]: { label: 'restricted', inputChars: 1500, observed: { sec: 95, stepKind: 'criteria', source: 'ON_DEVICE', totalMs: 1700 } },
-        [scoped('feature-delivery', 'integrate')]: { override: 'ONLY_ON_DEVICE', inputChars: 9000, observed: { sec: 150, stepKind: 'review', source: 'UNKNOWN', totalMs: 4100 }, restrictedSiblingClaim: 'Plan: partner billing migration (restricted)' },
-        [scoped('feature-delivery', 'review')]: { inputChars: 700 },
-      },
-    },
+    id: 'feature-delivery', name: 'Feature delivery', startSec: 200, budgetLimitUsd: 25,
     description: 'A plan across stages: a brief and contract are verified, the API is done, the list UI failed a check and its repair is running in a local sandbox, and the search index is set to run in the cloud, so it waits for approval to start a cloud worker. Later tasks wait on it.',
     usage: [b.use('api', 'att_api_1', figure('cost_usd', '0.42', 'estimated', 'rate_card')), b.use('web', 'att_web_1', figure('cost_usd', '0.37', 'estimated', 'rate_card'))],
   });
@@ -359,7 +342,7 @@ function benchmarkTrial(): Fixture {
   b.pinnedModel = { ...DEMO_ASSIGNMENT };
   b.task('api', { title: 'Benchmark API task', role: 'backend', criteria: 1 });
   b.plan(1, ['api']).ready('api', 5).start('api', 'att_api_1', 6, LOCAL, 'local', 'cloud');
-  return done(b, { id: 'benchmark-trial', name: 'Benchmark trial', startSec: 60, assistant: ASSISTANT_DEVICE, description: 'A benchmark trial: every attempt uses its one pinned model, and overrides are refused.', usage: [] });
+  return done(b, { id: 'benchmark-trial', name: 'Benchmark trial', startSec: 60, description: 'A benchmark trial: every attempt uses its one pinned model, and overrides are refused.', usage: [] });
 }
 
 const BUILDERS: Record<FixtureId, () => Fixture> = {

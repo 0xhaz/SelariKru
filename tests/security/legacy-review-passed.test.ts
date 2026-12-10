@@ -1,6 +1,6 @@
 /**
  * Case: legacy `review-passed` never yields `verified`. The word exists in no code path of this system, so the test is every way a review-provider state could try to arrive: a runner's result,
- * an owner command, a client report, a signed GitHub webhook, and a row imported from the old system's vocabulary. Only the verifier's own record may produce `verified`.
+ * an owner command, a browser report (whose route v2 removed), a signed GitHub webhook, and a row imported from the old system's vocabulary. Only the verifier's own record may produce `verified`.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { checkEventAuthority } from '@selarikru/domain';
@@ -51,12 +51,14 @@ describe('review-passed never becomes verified', () => {
     expect(await verifiedCriteria(runId)).toMatchObject({ verified: 0 });
   });
 
-  it('an owner command and a client report using it are refused', async () => {
+  it('an owner command using it is refused, and the browser\'s report route is gone, so no report can carry it (v2, T1.4c)', async () => {
     await verifying('t_cmd');
     const { rowRevision } = await w.status('t_cmd');
     expect((await post(w.app, '/v1/tasks/t_cmd/commands', { command: 'review-passed', expectedRevision: rowRevision, idempotencyKey: 'k1' })).status).toBe(400);
-    expect((await post(w.app, '/v1/tasks/t_cmd/client-reports', { kind: 'review-passed', mode: 'ONLY_IN_CLOUD', observedSource: 'in_cloud' })).status).toBe(400);
-    expect((await post(w.app, '/v1/tasks/t_cmd/client-reports', { kind: 'inference', mode: 'ONLY_IN_CLOUD', observedSource: 'in_cloud', review: 'review-passed' })).status).toBe(400);
+    expect((await post(w.app, '/v1/tasks/t_cmd/commands', { command: 'retry', expectedRevision: rowRevision, idempotencyKey: 'k2', review: 'review-passed' })).status).toBe(400);
+    for (const body of [{ kind: 'review-passed', mode: 'ONLY_IN_CLOUD', observedSource: 'in_cloud' }, { kind: 'inference', mode: 'ONLY_IN_CLOUD', observedSource: 'in_cloud', review: 'review-passed' }]) {
+      expect((await post(w.app, '/v1/tasks/t_cmd/client-reports', body)).status).toBe(404);
+    }
     expect((await w.status('t_cmd')).status).toBe('verifying');
     expect(await verified()).toBe(0);
   });

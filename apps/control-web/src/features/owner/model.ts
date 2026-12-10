@@ -29,8 +29,6 @@ export function replanConfirm(f: { readonly pendingApproval: boolean; readonly o
 const REVISION_REFUSALS: Readonly<Record<string, string>> = {
   stale_revision: 'The plan changed since this was read, so nothing was recorded. Draft the criteria again.',
   task_not_replannable: 'This task cannot take a new revision in its current state, so nothing was recorded.',
-  proposal_from_restricted_context: 'These criteria came from a call whose context held restricted data, so they stay on this device. Nothing was recorded.',
-  proposal_from_restricted_call: 'These criteria came from a call that read restricted data, so they stay on this device. Nothing was recorded.',
   criterion_unknown: 'A criterion in the proposal is not one this task has, so nothing was recorded.',
   // The plan route's own checks. None of these changes on a retry: the plan, the run's settings or the policy has to change first.
   plan_invalid: 'The revised plan did not pass the plan checks, so the revision was not recorded.',

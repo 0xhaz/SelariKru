@@ -1,7 +1,6 @@
 import type { Actor, EventType } from '@selarikru/domain';
-import type { AssistantView, ChangeRequestView, ModelAssignmentView, ModelCatalogView, ProjectViewEvent, UsageEntry, UsageFigure } from '@selarikru/view-protocol';
+import type { ChangeRequestView, ModelAssignmentView, ModelCatalogView, ProjectViewEvent, UsageEntry, UsageFigure } from '@selarikru/view-protocol';
 import { mulberry32, seededId } from './prng.ts';
-import type { FixtureRoutes } from './routes.ts';
 
 /** Every fixture starts from this instant (the first day of the interface milestone). Fixed, so fixtures never depend on the wall clock. */
 export const FIXTURE_T0_MS = Date.parse('2026-11-16T09:00:00.000Z');
@@ -69,7 +68,6 @@ export interface Fixture {
   readonly startSec: number;
   readonly events: readonly ProjectViewEvent[];
   readonly usage: readonly UsageEntry[];
-  readonly assistant: AssistantView;
   readonly tasks: readonly TaskSeed[];
   readonly approvals: readonly ApprovalSeed[];
   readonly silences: Readonly<Record<string, Silence>>;
@@ -82,8 +80,6 @@ export interface Fixture {
   /** What the harness adapters report. Default `DEMO_CATALOG`. Simulated like everything here. */
   readonly modelCatalog?: ModelCatalogView;
   readonly modelAssignments?: readonly ModelAssignmentView[];
-  /** Where the tasks' AI steps run: the run default, labels, overrides and what the browser reported. Absent: the fixture does not report routes. */
-  readonly routes?: FixtureRoutes;
   /** H12: the demo run's configured budget limit, in USD. Absent: only a recommended one, which counts as missing for a cloud step. Simulated. */
   readonly budgetLimitUsd?: number;
 }

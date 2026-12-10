@@ -1,20 +1,11 @@
 import {
-  AuthorizedTerminalRequestSchema, AuthorizedViewCommandSchema, CursorSchema, DataSourceException, ProjectViewEventSchema, REJECTION_REASONS, RunFailuresViewSchema, TaskRouteReadSchema, type TaskRouteRead,
+  AuthorizedTerminalRequestSchema, AuthorizedViewCommandSchema, CursorSchema, DataSourceException, ProjectViewEventSchema, REJECTION_REASONS, RunFailuresViewSchema,
   AttemptContextViewSchema, AttemptSkillsViewSchema, BrainSourceRevisionViewSchema, BrainViewSchema, HandoverDiffViewSchema, HandoversViewSchema, ProductViewSchema, SkillsViewSchema, StackViewSchema,
   type AuthorizedTerminalRequest, type AuthorizedViewCommand, type TerminalControlChannel, type CommandReceipt, type DataSourceError, type EngineeringDataSource, type ProjectViewEvent, type ProjectViewSnapshot, type RejectionReason, type RunFailuresView,
 } from '@selarikru/view-protocol';
-import { CriteriaRevisionRequestSchema, TaskAgentContextSchema, TaskContextSizeSchema, type CriteriaRevisionResult, type TaskAgentContext, type TaskContextSize, type DelegationReceipt, type PmPlanAcceptReceipt } from '@selarikru/view-protocol';
-import { AiCheckpointSchema, checkpointStorage, type AiCheckpoint } from '@selarikru/view-protocol';
+import type { DelegationReceipt } from '@selarikru/view-protocol';
 import { toViewSnapshot, type RawSnapshot } from './snapshot.ts';
 
-/** What the plan-revisions route answers. */
-const PlanRevisionReplySchema = {
-  parse(v: unknown): { planRevision: number; taskIds: string[] } {
-    const r = v as { planRevision?: unknown; taskIds?: unknown } | null;
-    if (!r || !Number.isInteger(r.planRevision) || (r.planRevision as number) < 1 || !Array.isArray(r.taskIds) || !r.taskIds.every((x) => typeof x === 'string' && x.length > 0)) throw new Error('not a plan revision');
-    return { planRevision: r.planRevision as number, taskIds: r.taskIds as string[] };
-  },
-};
 import { openLiveControl, type WebSocketFactory } from './control.ts';
 import { openLiveTerminal } from './terminal.ts';
 
@@ -86,7 +77,7 @@ function rejectionOf(e: WireError): RejectionReason {
   const reason = typeof e.details?.['reason'] === 'string' ? e.details['reason'] : null;
   if (reason !== null && DETAIL_REASONS.includes(reason)) return reason as RejectionReason;
   if (e.code === 'pull_request_not_allowed') return 'pull_request_refused';
-  if (e.code === 'invalid_request' || e.code === 'plan_invalid' || e.code === 'idempotency_key_conflict' || e.code === 'replay_mismatch') return 'invalid_command';
+  if (e.code === 'invalid_request' || e.code === 'plan_invalid' || e.code === 'idempotency_key_conflict') return 'invalid_command';
   if ((REJECTION_REASONS as readonly string[]).includes(e.code)) return e.code as RejectionReason;
   if (e.code === 'command_not_allowed' || e.code === 'command_not_supported') return 'not_allowed';
   return 'not_allowed';
@@ -108,14 +99,12 @@ function routeOf(c: AuthorizedViewCommand): Route {
     case 'approval.deny': return { path: `/v1/approvals/${enc(c.args.approvalId)}/resolve`, body: { decision: 'deny', scopeHash: c.args.scopeHash, expectedRevision: c.expectedRevision, ...key } };
     case 'run.accept_reduced_scope': return { path: `/v1/runs/${enc(c.args.runId)}/accept-reduced-scope`, body: { expectedPlanRevision: c.expectedRevision, notDeliveredHash: c.args.notDeliveredHash, ...(c.args.note !== undefined ? { note: c.args.note } : {}), ...key } };
     case 'run.reverify': return { path: `/v1/runs/${enc(c.args.runId)}/reverify`, body: { expectedPlanRevision: c.expectedRevision, ...key } };
-    case 'run.open_pull_request': return { path: `/v1/runs/${enc(c.args.runId)}/pull-request`, body: c.args.body !== undefined && c.args.body.trim() !== '' ? { body: c.args.body, ...(c.args.bodyFrom ? { bodyFrom: c.args.bodyFrom } : {}) } : {} };
+    case 'run.open_pull_request': return { path: `/v1/runs/${enc(c.args.runId)}/pull-request`, body: c.args.body !== undefined && c.args.body.trim() !== '' ? { body: c.args.body } : {} };
     // Needs the project's recorded setup first, so `execute` builds this route itself.
     case 'run.start_new': throw new Error('run.start_new is routed by execute');
     case 'assignment.set': return { path: `/v1/projects/${enc(c.args.projectId)}/model-assignments`, body: { scope: c.args.scope, key: c.args.key, selection: c.args.selection, expectedRevision: c.expectedRevision, ...key } };
     case 'setting.set': return { path: `/v1/projects/${enc(c.args.projectId)}/settings`, body: { key: c.args.key, change: c.args.change, expectedRevision: c.expectedRevision, ...key } };
     case 'run.cancel': return { path: `/v1/runs/${enc(c.args.runId)}/cancel`, body: { expectedPlanRevision: c.expectedRevision, ...key } };
-    // The report is the closed metadata shape; the request id inside it makes a retry the same record, so the idempotency key has nowhere to go.
-    case 'route.report': return { path: `/v1/tasks/${enc(c.args.taskId)}/client-reports`, body: { ...c.args.report } };
   }
 }
 
@@ -132,7 +121,6 @@ function acceptedOf(c: AuthorizedViewCommand, body: Record<string, unknown>): Ac
   // A saved setting or model is in force only once its enforcer says so: a runner-acknowledged one is pending until then, never applied by the save.
   if (c.command === 'setting.set' || c.command === 'assignment.set') return { operationId: null, execution: body['state'] === 'applied' ? 'applied' : 'pending' };
   if (c.command === 'run.cancel') return { operationId: op('operationId'), execution: body['state'] === 'applied' ? 'applied' : 'cancel_requested' };
-  if (c.command === 'route.report') return { operationId: op('reportId'), execution: 'applied' };
   return { operationId: null, execution: 'applied' };
 }
 
@@ -196,15 +184,6 @@ export function createLiveDataSource(options: LiveDataSourceOptions): LiveDataSo
     }
   }
 
-  const readTaskContext = (projectId: string, taskId: string, destination: 'local' | 'cloud', callOverride?: string | null, contextId?: string): Promise<TaskAgentContext> =>
-    readJson(`/v1/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/context?destination=${destination}${callOverride ? `&callOverride=${encodeURIComponent(callOverride)}` : ''}${contextId ? `&contextId=${encodeURIComponent(contextId)}` : ''}`, {
-      parse: (v: unknown) => {
-        const c = TaskAgentContextSchema.parse(v);
-        if (c.destination !== destination || c.taskId !== taskId) throw new Error('context for another destination or task');
-        return c;
-      },
-    }, 'a task context', false, undefined, true);
-
   return {
     mode: 'live',
 
@@ -227,131 +206,11 @@ export function createLiveDataSource(options: LiveDataSourceOptions): LiveDataSo
       return snapshot;
     },
 
-    /** One task's route, read fresh for the browser adapter before an AI call. Anything it cannot read is an error, so the call is blocked rather than guessed. */
-    async getTaskRoute(projectId, taskId): Promise<TaskRouteRead> {
-      assertOpen();
-      let res: Response;
-      try {
-        res = await request(`/v1/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/route`);
-      } catch (e) {
-        throw fail(fromThrown(e));
-      }
-      if (!res.ok) throw fail(toDataSourceError(await readWireError(res)));
-      try {
-        return TaskRouteReadSchema.parse(await res.json());
-      } catch {
-        throw fail({ code: 'invalid_event', message: 'the server sent a task route this build cannot read', retryable: false });
-      }
-    },
-
-    /** What a task's agents read, with the bundle for `destination`. A context served for another destination or task is refused, never used. */
-    getTaskContext: readTaskContext,
-
-    /** Counts only. A body with anything else in it is refused. */
-    getTaskContextSize(projectId, taskId, destination): Promise<TaskContextSize> {
-      return readJson(`/v1/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/context-size?destination=${destination}`, {
-        parse: (v: unknown) => {
-          const c = TaskContextSizeSchema.parse(v);
-          if (c.destination !== destination || c.taskId !== taskId) throw new Error('size for another destination or task');
-          return c;
-        },
-      }, 'a task context size', false, undefined, true);
-    },
-
-    /** H11: the Project Manager's delegation. The server applies only what the accepted plan covers; a refusal's code leads the message. */
-    delegate(projectId, runId, request): Promise<DelegationReceipt> {
-      return readJson(`/v1/projects/${encodeURIComponent(projectId)}/runs/${encodeURIComponent(runId)}/delegations`, {
-        parse: (v: unknown) => ({ ...(v as { applied: DelegationReceipt['applied']; refused: DelegationReceipt['refused']; autoDelegate: boolean }), simulated: false }),
-      }, 'a delegation receipt', false, request, true);
-    },
-
-    /**
-     * H11 fix round 1 (I4): the owner accepts a Project Manager plan: the server reviews it into task specs (as the Assistant does), then records the revision with the
-     * pmPlan call named, so the server's backstop judges that call. Issues needing an acknowledgement come back as the review's refusal, for the Assistant.
-     */
-    async acceptPmPlan(projectId, runId, request): Promise<PmPlanAcceptReceipt> {
-      // Sent as the call gave it (fix round 2, I4): the server's review maps `revises` onto the run's tasks, keeping roles, paths and dependencies.
-      const review = await readJson(`/v1/runs/${encodeURIComponent(runId)}/proposals/review`, { parse: (v: unknown) => v as { expectedRevision: number; tasks: unknown[] } }, 'a plan review', false, { envelope: { operation: 'pmPlan', status: 'ok', data: request.plan }, agentProposal: { taskId: request.subjectTaskId, routeRecordId: request.routeRecordId } }, true);
-      if (review.expectedRevision !== request.expectedPlanRevision) throw fail({ code: 'unavailable', message: 'stale_revision: the plan changed since the Project Manager drafted this', retryable: false });
-      const done = await readJson(`/v1/runs/${encodeURIComponent(runId)}/plan-revisions`, { parse: (v: unknown) => PlanRevisionReplySchema.parse(v) }, 'a plan revision', false,
-        { expectedRevision: review.expectedRevision, idempotencyKey: request.idempotencyKey, tasks: review.tasks, agentProposal: { taskId: request.subjectTaskId, routeRecordId: request.routeRecordId, stepKind: 'pmPlan' }, pmPlan: request.plan }, true);
-      return { planRevision: done.planRevision, taskIds: done.taskIds, simulated: false };
-    },
-
-    /** H12: one AI step checkpoint. A restricted, secret or locked one never leaves the browser: refused here before any request. */
-    async saveAiCheckpoint(projectId, checkpoint): Promise<void> {
-      const cp = AiCheckpointSchema.parse(checkpoint);
-      if (checkpointStorage(cp) !== 'server') throw fail({ code: 'unavailable', message: 'checkpoint_restricted: this checkpoint stays in this browser and is not sent', retryable: false });
-      await readJson(`/v1/projects/${encodeURIComponent(projectId)}/ai-checkpoints`, { parse: (v: unknown) => v }, 'a checkpoint receipt', false, cp, true);
-    },
-
-    /** H12: the owner's checkpoints. One the server should never have kept (restricted or locked) or cannot be read is dropped, not shown. */
-    listAiCheckpoints(projectId): Promise<AiCheckpoint[]> {
-      return readJson(`/v1/projects/${encodeURIComponent(projectId)}/ai-checkpoints`, {
-        parse: (v: unknown) => {
-          const list = (v as { checkpoints?: unknown } | null)?.checkpoints;
-          if (!Array.isArray(list)) throw new Error('not a checkpoint list');
-          return list.flatMap((x) => { const p = AiCheckpointSchema.safeParse(x); return p.success && checkpointStorage(p.data) === 'server' ? [p.data] : []; });
-        },
-      }, 'a checkpoint list', false, undefined, true);
-    },
-
-    /** H12: the one escalation a checkpoint may have. */
-    claimAiCheckpointEscalation(projectId, checkpointId): Promise<AiCheckpoint> {
-      return readJson(`/v1/projects/${encodeURIComponent(projectId)}/ai-checkpoints/${encodeURIComponent(checkpointId)}/escalation`, {
-        parse: (v: unknown) => AiCheckpointSchema.parse((v as { checkpoint?: unknown } | null)?.checkpoint),
-      }, 'an escalated checkpoint', false, {}, true);
-    },
-
-    /** H13 fix round 1 (H2): the owner deletes their own checkpoint: its notes became restricted after a server copy existed. */
-    async deleteAiCheckpoint(projectId, checkpointId): Promise<void> {
-      assertOpen();
-      let res: Response;
-      try {
-        res = await request(`/v1/projects/${encodeURIComponent(projectId)}/ai-checkpoints/${encodeURIComponent(checkpointId)}`, { method: 'DELETE' });
-      } catch (e) {
-        throw fail(fromThrown(e));
-      }
-      if (!res.ok) {
-        const wire = await readWireError(res);
-        const e = toDataSourceError(wire);
-        throw fail({ ...e, message: `${wire.code}: ${wire.message}` });
-      }
-    },
-
-    /** H12 fix round 1 (M1): one tab sends a waiting checkpoint. */
-    claimAiCheckpointSend(projectId, checkpointId): Promise<AiCheckpoint> {
-      return readJson(`/v1/projects/${encodeURIComponent(projectId)}/ai-checkpoints/${encodeURIComponent(checkpointId)}/send-claim`, {
-        parse: (v: unknown) => AiCheckpointSchema.parse((v as { checkpoint?: unknown } | null)?.checkpoint),
-      }, 'a claimed checkpoint', false, {}, true);
-    },
-
     /** H11 fix round 1: the owner's own assignment, through the same plan rule. */
     assign(projectId, runId, request): Promise<DelegationReceipt> {
       return readJson(`/v1/projects/${encodeURIComponent(projectId)}/runs/${encodeURIComponent(runId)}/delegations/owner`, {
         parse: (v: unknown) => ({ ...(v as { applied: DelegationReceipt['applied']; refused: DelegationReceipt['refused']; autoDelegate: boolean }), simulated: false }),
       }, 'a delegation receipt', false, request, true);
-    },
-
-    /**
-     * An accepted criteria proposal through the replan path: the task's current spec, with the named criteria reworded and nothing else changed, as a new revision at
-     * the plan revision the person saw. A criterion the task does not have, or a plan that moved, is refused here and nothing is sent.
-     */
-    async reviseTaskCriteria(projectId, request): Promise<CriteriaRevisionResult> {
-      const r = CriteriaRevisionRequestSchema.parse(request);
-      const context = await readTaskContext(projectId, r.taskId, 'local');
-      const spec = context.spec;
-      const current = Array.isArray(spec?.['criteria']) ? (spec['criteria'] as { id: string; text: string }[]) : null;
-      if (!spec || !current) throw fail({ code: 'invalid_event', message: 'the task spec cannot be revised from this build', retryable: false });
-      if (context.planRevision !== r.expectedPlanRevision) throw fail({ code: 'unavailable', message: 'stale_revision: the plan moved since this was read; nothing was sent', retryable: false });
-      // Checked here as well as on the server, which stays the authority: a restricted or secret task is not revised from a browser proposal.
-      if (context.task.classification === 'restricted' || context.task.classification === 'secret') throw fail({ code: 'unavailable', message: 'route_locked_restricted: this task reads restricted data, so a browser proposal does not revise it; nothing was sent', retryable: false });
-      const ids = new Set(current.map((c) => c.id));
-      if (r.criteria.some((c) => !ids.has(c.id))) throw fail({ code: 'invalid_event', message: 'criterion_unknown: a criterion is not one this task has; nothing was sent', retryable: false });
-      const reworded = new Map(r.criteria.map((c) => [c.id, c.text]));
-      const tasks = [{ ...spec, revision: context.revision + 1, criteria: current.map((c) => ({ ...c, text: reworded.get(c.id) ?? c.text })) }];
-      const done = await readJson(`/v1/runs/${encodeURIComponent(context.runId)}/plan-revisions`, { parse: (v: unknown) => PlanRevisionReplySchema.parse(v) }, 'a plan revision', false, { expectedRevision: r.expectedPlanRevision, idempotencyKey: r.idempotencyKey, tasks, ...(r.routeRecordId ? { agentProposal: { taskId: r.taskId, routeRecordId: r.routeRecordId } } : {}) }, true);
-      return { planRevision: done.planRevision, taskIds: done.taskIds, simulated: false };
     },
 
     async getRunFailures(projectId, runId): Promise<RunFailuresView> {

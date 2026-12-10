@@ -37,10 +37,6 @@ const OWNER_ROUTES: [string, string][] = [
   ['POST', `/v1/runs/${RUN}/proposals/review`],
   ['POST', `/v1/projects/${PROJECT}/draft-reclassifications`],
   ['POST', '/v1/tasks/t1/commands'],
-  ['POST', '/v1/tasks/t1/client-reports'],
-  ['GET', '/v1/projects/proj_a/tasks/t1/route'],
-  ['GET', '/v1/projects/proj_a/tasks/t1/context?destination=cloud'],
-  ['GET', '/v1/projects/proj_a/tasks/t1/context-size?destination=cloud'],
   ['POST', '/v1/approvals/a1/resolve'],
   ['GET', `/v1/projects/${PROJECT}/snapshot`],
   ['GET', `/v1/projects/${PROJECT}/runs/${RUN}/failures`],
@@ -71,14 +67,20 @@ const OWNER_ROUTES: [string, string][] = [
   ['POST', `/v1/projects/${PROJECT}/tasks/t1/handover`],
   ['POST', `/v1/projects/${PROJECT}/tasks/t1/handover/decision`],
   ['GET', `/v1/projects/${PROJECT}/tasks/t1/handover/diff?checkpointId=a1&path=a1`],
-  ['POST', `/v1/projects/${PROJECT}/runs/run_a/delegations`],
   ['POST', `/v1/projects/${PROJECT}/runs/run_a/delegations/owner`],
+];
+/** v2 (T1.4c): the browser's client reports, route reads, agent contexts, AI step checkpoints and the Project Manager's agent delegation are gone. */
+const REMOVED_ROUTES: [string, string][] = [
+  ['POST', '/v1/tasks/t1/client-reports'],
+  ['GET', `/v1/projects/${PROJECT}/tasks/t1/route`],
+  ['GET', `/v1/projects/${PROJECT}/tasks/t1/context?destination=cloud`],
+  ['GET', `/v1/projects/${PROJECT}/tasks/t1/context-size?destination=cloud`],
   ['GET', `/v1/projects/${PROJECT}/ai-checkpoints`],
   ['POST', `/v1/projects/${PROJECT}/ai-checkpoints`],
   ['POST', `/v1/projects/${PROJECT}/ai-checkpoints/a1/escalation`],
   ['POST', `/v1/projects/${PROJECT}/ai-checkpoints/a1/send-claim`],
-  // H13 fix round 1 (H2): the owner deletes a checkpoint.
   ['DELETE', `/v1/projects/${PROJECT}/ai-checkpoints/a1`],
+  ['POST', `/v1/projects/${PROJECT}/runs/${RUN}/delegations`],
 ];
 const RUNNER_ROUTES: [string, string][] = [
   ['POST', '/v1/runners/claim'],
@@ -476,28 +478,20 @@ describe('approvals bound to revisions', () => {
   });
 });
 
-describe('client-reported inference metadata', () => {
-  it('client-reported inference metadata stored as untrusted, cannot change task state', async () => {
+describe('v2: no client reports, route reads, agent contexts or AI step checkpoints (T1.4c)', () => {
+  it('each removed route is not found for the owner, writes nothing and moves no task', async () => {
     await seedTask(t.db, specFor('t1'), 'ready');
     const before = await taskStatus('t1');
-    const res = await post(h.app, '/v1/tasks/t1/client-reports', { kind: 'inference', mode: 'ONLY_ON_DEVICE', observedSource: 'on_device', model: 'gemini-nano' });
-    expect(res.status).toBe(201);
-    const rows = await t.db.execute(sql`SELECT trust, kind, payload FROM client_reports`);
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ trust: 'untrusted', kind: 'inference' });
-    expect(await taskStatus('t1')).toEqual(before);
-    expect(await countEvents()).toBe(0);
-
-    // Anything that looks like a state or verification claim is not accepted at all.
-    for (const extra of [{ taskStatus: 'verified' }, { verified: true }, { status: 'merged' }]) {
-      const bad = await post(h.app, '/v1/tasks/t1/client-reports', { kind: 'inference', mode: 'ONLY_ON_DEVICE', observedSource: 'on_device', ...extra });
-      expect(bad.status).toBe(400);
+    for (const [method, url] of REMOVED_ROUTES) {
+      const res = await h.app.inject({ method: method as 'GET' | 'POST' | 'DELETE', url, headers: owner(), ...(method === 'POST' ? { payload: { kind: 'inference', mode: 'ONLY_ON_DEVICE', observedSource: 'on_device' } } : {}) });
+      expect(res.statusCode, `${method} ${url}`).toBe(404);
     }
     expect(await taskStatus('t1')).toEqual(before);
-
+    expect(await countEvents()).toBe(0);
     const snap = await get(h.app, `/v1/projects/${PROJECT}/snapshot`);
-    expect(snap.body.clientReports[0]).toMatchObject({ trust: 'untrusted', payload: { observedSource: 'on_device' } });
-    expect(snap.body.tasks.find((x: any) => x.taskId === 't1').status).toBe('ready');
+    expect(snap.body).not.toHaveProperty('clientReports');
+    expect(snap.body.tasks.find((x: { taskId: string }) => x.taskId === 't1')).not.toHaveProperty('route');
+    expect(snap.body.runs[0]).not.toHaveProperty('routePolicy');
   });
 });
 
@@ -515,14 +509,12 @@ describe('secrets', () => {
     expect(run.status).toBe(201);
     await post(h.app, `/v1/runs/${run.body.runId}/plan-revisions`, { expectedRevision: 0, tasks: [{ ...specFor('sc_task'), runId: run.body.runId, title: `token=${CANARY2} ${CANARY}` }] });
     await seedTask(t.db, specFor('t1'), 'ready');
-    await post(h.app, '/v1/tasks/t1/client-reports', { kind: 'inference', mode: 'ONLY_IN_CLOUD', observedSource: 'in_cloud', model: CANARY });
     const code = await post(h.app, '/v1/runners/pairing-codes', { location: 'local' });
     await post(h.app, '/v1/runners/enroll', { label: `laptop ${CANARY}` }, bearer(code.body.pairingCode));
 
     const events = JSON.stringify(await t.db.execute(sql`SELECT * FROM events`));
     const snapshot = JSON.stringify((await get(h.app, `/v1/projects/${PROJECT}/snapshot`)).body);
     const stored = JSON.stringify([
-      await t.db.execute(sql`SELECT * FROM client_reports`),
       await t.db.execute(sql`SELECT * FROM task_revisions`),
       await t.db.execute(sql`SELECT * FROM runners`),
     ]);

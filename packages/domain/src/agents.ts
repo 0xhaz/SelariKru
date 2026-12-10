@@ -12,7 +12,7 @@ import type { TaskSpec } from './task.ts';
  * Pure and browser-safe. The browser adapter validates every response against these before it calls a response `ok`; the server can run the same checks on anything a
  * person submits from a proposal.
  */
-export const AGENT_KINDS = ['brief', 'criteria', 'plan', 'breakdown', 'patch', 'review', 'triage', 'prDescription', 'pmAnswer', 'pmResearch', 'pmPlan', 'pmDelegate', 'pmBrief', 'pmVerify', 'pmVerifyNoWeb'] as const;
+export const AGENT_KINDS = ['brief', 'criteria', 'plan', 'breakdown', 'patch', 'review', 'triage', 'prDescription', 'pmAnswer', 'pmPlan', 'pmDelegate'] as const;
 export type AgentKind = (typeof AGENT_KINDS)[number];
 
 export const AGENT_LIMITS = {
@@ -39,11 +39,12 @@ export const AGENT_LIMITS = {
 /** Whether the agent's output cites the task's criterion IDs, so a call without any is refused before it reaches a model. */
 export const AGENT_CITES_CRITERIA: Readonly<Record<AgentKind, boolean>> = {
   brief: true, criteria: true, plan: true, breakdown: true, patch: false, review: true, triage: false, prDescription: true,
-  pmAnswer: false, pmResearch: false, pmPlan: true, pmDelegate: false, pmBrief: false, pmVerify: false, pmVerifyNoWeb: false,
+  pmAnswer: false, pmPlan: true, pmDelegate: false,
 };
 
 /**
- * H13: the plan brief's bounds. The owner's points and open questions go in; Nano returns a goal, items and uncertainties, each short enough to check, and counts
+ * H13: the plan brief's bounds. v2 removed the brief and check agent kinds (pmBrief, pmVerify, pmVerifyNoWeb); these stay only for agent-prompts' brief input
+ * types until T1.4d removes them there. The owner's points and open questions go in; Nano returns a goal, items and uncertainties, each short enough to check, and counts
  * what it left out. The cloud checks the approved brief and nothing else.
  */
 export const PLAN_BRIEF_LIMITS = { goalChars: 280, itemChars: 280, items: 20, uncertainties: 10, omitted: 40, explanationChars: 400, answerChars: 600, sources: 5, inputLines: 60 } as const;
@@ -72,9 +73,6 @@ export interface PmIds {
   readonly workerIds?: readonly string[];
   /** Fix round 2 (I4): the roles a PM plan task may take (the plan's roles); absent: the coding roles. */
   readonly roles?: readonly string[];
-  /** H13: the approved brief's item and question ids a check may answer. */
-  readonly briefItemIds?: readonly string[];
-  readonly briefQuestionIds?: readonly string[];
 }
 
 const oneOf = (ids: readonly string[] | undefined): z.ZodType => (ids && ids.length > 0 ? z.enum(ids as [string, ...string[]]) : z.never());
@@ -119,8 +117,6 @@ export function agentOutputSchema(kind: AgentKind, criteriaIds: readonly string[
     // SDK's grounding metadata, never from the model's text); a delegation names only the accepted plan's tasks and the project's workers, and nothing else.
     case 'pmAnswer':
       return z.strictObject({ answer: text(2000), citations: z.array(z.strictObject({ sourceId: oneOf(pm.sourceIds), note: text(300) })).max(8) });
-    case 'pmResearch':
-      return z.strictObject({ answer: text(2000), findings: z.array(z.strictObject({ point: text(400) })).max(8) });
     // Fix round 2 (I4): like a plan, with the run's roles and an optional `revises` naming one of the run's current tasks it was shown.
     case 'pmPlan':
       return z.strictObject({
@@ -135,30 +131,6 @@ export function agentOutputSchema(kind: AgentKind, criteriaIds: readonly string[
       });
     case 'pmDelegate':
       return z.strictObject({ assignments: z.array(z.strictObject({ taskId: oneOf(pm.taskIds), workerId: oneOf(pm.workerIds), why: text(200) })).min(1).max(AGENT_LIMITS.planTasks) });
-    // H13: the plan brief, formatted on the device. Ids P1..P20 and U1..U10; what was left out is counted with a reason, never quoted.
-    case 'pmBrief': {
-      const B = PLAN_BRIEF_LIMITS;
-      // Fix round 1 (I1): `from`, the input line numbers (points first, then questions) each entry covers, so completeness is checked per point. Grouping is
-      // allowed; an item that names no line is shown as invented. An omitted entry names at least one.
-      const from = z.array(z.int().min(1).max(B.inputLines)).max(B.inputLines);
-      return z.strictObject({
-        goal: z.string().max(B.goalChars),
-        items: z.array(z.strictObject({ id: z.string().regex(/^P(?:[1-9]|1[0-9]|20)$/), text: text(B.itemChars), kind: z.enum(PLAN_BRIEF_ITEM_KINDS), checkable: z.boolean(), source: z.enum(['points', 'conversation']), from })).max(B.items),
-        uncertainties: z.array(z.strictObject({ id: z.string().regex(/^U(?:[1-9]|10)$/), question: text(B.itemChars), from })).max(B.uncertainties),
-        omitted: z.array(z.strictObject({ reason: z.enum(PLAN_BRIEF_OMIT_REASONS), from: from.min(1) })).max(B.omitted),
-      });
-    }
-    // H13: the cloud's checks of the approved brief. Only the ids it was given. Web sources are shown as text links, https only (the screen drops any other).
-    case 'pmVerify':
-    case 'pmVerifyNoWeb': {
-      const B = PLAN_BRIEF_LIMITS;
-      const web = kind === 'pmVerify';
-      const sources = { sources: z.array(z.strictObject({ title: text(200), url: z.string().min(1).max(500) })).max(B.sources) };
-      return z.strictObject({
-        items: z.array(z.strictObject({ id: oneOf(pm.briefItemIds), verdict: web ? z.enum(PLAN_BRIEF_VERDICTS) : z.enum(PLAN_BRIEF_NO_WEB_VERDICTS), explanation: text(B.explanationChars), ...(web ? sources : {}) })).max(B.items),
-        uncertainties: z.array(z.strictObject({ id: oneOf(pm.briefQuestionIds), answer: text(B.answerChars), confidence: z.enum(PLAN_BRIEF_CONFIDENCE), ...(web ? sources : {}) })).max(B.uncertainties),
-      });
-    }
   }
 }
 
@@ -262,21 +234,6 @@ export function checkAgentOutput(kind: AgentKind, data: unknown, ctx: AgentCheck
     case 'review':
       checkReview(out as unknown as ReviewOutput, ctx, add);
       break;
-    case 'pmBrief': {
-      const b = out as { items: { id: string }[]; uncertainties: { id: string }[] };
-      const seen = new Set<string>();
-      b.items.forEach((x, i) => { if (seen.has(x.id)) add('duplicate_key', 'items', i, 'id'); seen.add(x.id); });
-      b.uncertainties.forEach((x, i) => { if (seen.has(x.id)) add('duplicate_key', 'uncertainties', i, 'id'); seen.add(x.id); });
-      break;
-    }
-    case 'pmVerify':
-    case 'pmVerifyNoWeb': {
-      const v = out as { items: { id: string }[]; uncertainties: { id: string }[] };
-      const seen = new Set<string>();
-      v.items.forEach((x, i) => { if (seen.has(x.id)) add('duplicate_key', 'items', i, 'id'); seen.add(x.id); });
-      v.uncertainties.forEach((x, i) => { if (seen.has(x.id)) add('duplicate_key', 'uncertainties', i, 'id'); seen.add(x.id); });
-      break;
-    }
     case 'triage': {
       const loc = (out as { location?: { file: string } }).location;
       if (loc && allowedPathProblem(loc.file) !== null) add('path_invalid', 'location', 'file');

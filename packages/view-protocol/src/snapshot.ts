@@ -1,9 +1,8 @@
 import { z } from 'zod';
 import {
-  ASSIGNMENT_SCOPES, ASSIGNMENT_SOURCES, CATALOG_STATUSES, CODING_WORKERS, DEFAULT_CODING_WORKERS, CheckStatusSchema, ModelSelectionSchema, ROUTE_POLICY_SOURCES, ROUTE_SUGGESTION_RULES, RoutePolicyModeSchema, RouteRecordSchema,
-  RUN_SETTING_FIELDS, RUNNER_SETTING_FIELDS, RUN_STATUSES, SETTING_SCOPES, TASK_SETTING_FIELDS, TASK_STATUSES,
+  ASSIGNMENT_SCOPES, ASSIGNMENT_SOURCES, CATALOG_STATUSES, CODING_WORKERS, DEFAULT_CODING_WORKERS, CheckStatusSchema, ModelSelectionSchema,
+  RUN_SETTING_FIELDS, RUNNER_SETTING_FIELDS, RUN_STATUSES, SETTING_SCOPES, TASK_STATUSES,
 } from '@selarikru/domain';
-import { INFERENCE_MODES } from '@selarikru/policy';
 import { CursorSchema, ProvenanceSchema, VIEW_SCHEMA_VERSION } from './common.ts';
 import { UsageEntrySchema } from './usage.ts';
 
@@ -21,7 +20,6 @@ export type WorkerHealth = (typeof WORKER_HEALTH)[number];
 export const ExecutionLocationSchema = z.enum(['local', 'cloud', 'unknown']);
 /** `none`: the worker made no model call (v1's removed apply worker; kept so v1 data still parses). */
 export const ModelRouteSchema = z.enum(['device', 'cloud', 'unknown', 'none']);
-export const ObservedSourceSchema = z.enum(['on_device', 'in_cloud', 'unknown']);
 
 /** The model an attempt was launched with, as recorded at claim. It never changes afterwards. Null means no record exists, and the route stays unknown. */
 export const RecordedModelSchema = z.object({ provider: Id, model: Id, source: z.enum(ASSIGNMENT_SOURCES) }).strict();
@@ -48,10 +46,9 @@ export const UNKNOWN_MODEL_CATALOG: ModelCatalogView = { status: 'unknown', deta
 /**
  * Whether a saved change is in force. `applied`: its enforcer acknowledged it. `applying`: saved, and the server already gates claims on it, but the runner
  * has not confirmed it yet. `waiting_for_runner`: no runner is connected to confirm it. `waiting_for_runner_update`: a connected runner runs a build that never
- * acknowledges, so it must be updated; it is named in `waitingOn`. `locked`: a task's route override that the data lock overrides; `effective` is then ONLY_ON_DEVICE,
- * as the task's route says. A save is never `applied` by being saved.
+ * acknowledges, so it must be updated; it is named in `waitingOn`. A save is never `applied` by being saved.
  */
-export const SETTING_STATES = ['applied', 'applying', 'waiting_for_runner', 'waiting_for_runner_update', 'locked'] as const;
+export const SETTING_STATES = ['applied', 'applying', 'waiting_for_runner', 'waiting_for_runner_update'] as const;
 export type SettingState = (typeof SETTING_STATES)[number];
 
 /** The current assignment for a role or task. `revision` is what a change must send back. Null provider and model: removed, listed only for its revision. */
@@ -70,9 +67,9 @@ export type ModelAssignmentView = z.infer<typeof ModelAssignmentViewSchema>;
 export const SettingViewSchema = z
   .object({
     scope: z.enum(SETTING_SCOPES),
-    /** The run id for a run setting, the runner id for a worker setting, the task id for a task setting. */
+    /** The run id for a run setting, the runner id for a worker setting. */
     key: Id,
-    field: z.enum([...RUN_SETTING_FIELDS, ...RUNNER_SETTING_FIELDS, ...TASK_SETTING_FIELDS]),
+    field: z.enum([...RUN_SETTING_FIELDS, ...RUNNER_SETTING_FIELDS]),
     desired: z.unknown(),
     /** What is in force now. Null: nothing saved has been acknowledged yet, so the configured value still applies. */
     effective: z.unknown(),
@@ -209,47 +206,6 @@ export type RunFailuresView = z.infer<typeof RunFailuresViewSchema>;
 export const RunEvidenceViewSchema = z.object({ candidate: CandidateEvidenceViewSchema.nullable(), criteria: z.array(CriterionEvidenceViewSchema) }).strict();
 export type RunEvidenceView = z.infer<typeof RunEvidenceViewSchema>;
 
-/**
- * A run's default route policy for its tasks' AI steps. `origin`: `setting` when the owner saved one, `onboarding` when it is still the choice recorded at activation,
- * `unset` when there is neither, which blocks AI steps without an override: missing is never a default. `revision` is what a change sends back (0 if never saved).
- */
-export const RunRoutePolicyViewSchema = z.object({ value: RoutePolicyModeSchema.nullable(), origin: z.enum(['setting', 'onboarding', 'unset']), revision: z.number().int().min(0) }).strict();
-export type RunRoutePolicyView = z.infer<typeof RunRoutePolicyViewSchema>;
-
-/**
- * Where a task's AI steps run, from the server. `effective` is the task override, else the run default, after the lock; a call override applies to one call only and is
- * never here. `lock` is set when the task's data is restricted or secret: `effective` is then always ONLY_ON_DEVICE, and only a reclassification decision lifts it.
- * `lastObserved` is the latest route record, reported by the browser and untrusted.
- *
- * DISPLAY ONLY. A snapshot can be stale: no AI call is ever routed from this. The browser adapter reads the route fresh through `getTaskRoute` immediately before every
- * call, and blocks the call if that read fails.
- *
- * `suggestion` is the server's, for the task's change proposal step (`patch`) and the task's own text, without the browser-only inputs. It is shown, never applied. H4 must
- * call `suggestRoute` (@selarikru/domain) itself for each AI step, with that step's kind, its estimated input, and the browser's own knowledge of whether it is offline
- * and whether the cloud budget is used up: those rows of the plan table are only known in the browser.
- */
-export const TaskRouteViewSchema = z
-  .object({
-    effective: RoutePolicyModeSchema.nullable(),
-    source: z.enum(ROUTE_POLICY_SOURCES),
-    runDefault: RoutePolicyModeSchema.nullable(),
-    override: RoutePolicyModeSchema.nullable(),
-    /** The override's desired revision: what a change sends back as `expectedRevision`. 0 if never saved. */
-    overrideRevision: z.number().int().min(0),
-    lock: z.object({ label: z.enum(['restricted', 'secret']), reason: z.string().min(1) }).strict().nullable(),
-    suggestion: z.object({ mode: RoutePolicyModeSchema, rule: z.enum(ROUTE_SUGGESTION_RULES), reason: z.string().min(1), locked: z.boolean() }).strict(),
-    lastObserved: RouteRecordSchema.nullable(),
-  })
-  .strict()
-  .superRefine((r, ctx) => {
-    if (r.lock !== null && r.effective !== 'ONLY_ON_DEVICE') ctx.addIssue({ code: 'custom', path: ['effective'], message: 'a locked task runs on the device only' });
-  });
-export type TaskRouteView = z.infer<typeof TaskRouteViewSchema>;
-
-/** A fresh read of one task's route (`getTaskRoute`): what the adapter routes from, and where its calls ran, newest first. Metadata only. */
-export const TaskRouteReadSchema = z.object({ taskId: Id, revision: z.number().int().min(1), runId: Id, route: TaskRouteViewSchema, records: z.array(RouteRecordSchema) }).strict();
-export type TaskRouteRead = z.infer<typeof TaskRouteReadSchema>;
-
 export const RunViewSchema = z
   .object({
     runId: Id,
@@ -282,8 +238,6 @@ export const RunViewSchema = z
     policy: BoundedAutonomySchema.nullable().optional(),
     /** Every attempt of this run a person opened a shell in, older task revisions included. Absent: the source does not report it. */
     humanInterventions: z.array(z.object({ attemptId: Id, taskId: Id, at: Iso }).strict()).optional(),
-    /** The run's default route policy. Absent: the source does not report it. */
-    routePolicy: RunRoutePolicyViewSchema.optional(),
   })
   .strict()
   .superRefine((run, ctx) => {
@@ -328,8 +282,6 @@ export const TaskViewSchema = z
      * Absent or empty: not waiting for that.
      */
     skillRunnerWait: z.array(Id).optional(),
-    /** Where this task's AI steps run. Absent: the source does not report it. */
-    route: TaskRouteViewSchema.optional(),
     /**
      * H11: who this task revision is assigned to, and under which accepted plan revision. `actor` `agent` is the Project Manager inside the plan, `human` the owner.
      * Null: not delegated, so any worker that may claim it can.
@@ -467,15 +419,6 @@ export const SnapshotMetaSchema = z
   .strict();
 export type SnapshotMeta = z.infer<typeof SnapshotMetaSchema>;
 
-/** The browser assistant's inference, on its own axis. Null mode means the assistant has not been used. */
-export const AssistantViewSchema = z
-  .object({
-    mode: z.enum(INFERENCE_MODES).nullable(),
-    observedSource: ObservedSourceSchema,
-  })
-  .strict();
-export type AssistantView = z.infer<typeof AssistantViewSchema>;
-
 /** The reviewable change opened for a run. `status` is what the last authoritative read of GitHub said, and is kept as a string so a new status cannot break a snapshot. */
 export const ChangeRequestViewSchema = z
   .object({
@@ -497,7 +440,6 @@ export type ChangeRequestView = z.infer<typeof ChangeRequestViewSchema>;
 export const ProjectViewSnapshotSchema = z
   .object({
     meta: SnapshotMetaSchema,
-    assistant: AssistantViewSchema,
     runs: z.record(z.string(), RunViewSchema),
     tasks: z.record(z.string(), TaskViewSchema),
     attempts: z.record(z.string(), AttemptViewSchema),
@@ -522,7 +464,6 @@ export type ProjectViewSnapshot = z.infer<typeof ProjectViewSnapshotSchema>;
 export function emptySnapshot(init: { projectId: string; observedAt: string; provenance: z.infer<typeof ProvenanceSchema> }): ProjectViewSnapshot {
   return {
     meta: { schemaVersion: VIEW_SCHEMA_VERSION, projectId: init.projectId, cursor: '0', observedAt: init.observedAt, provenance: init.provenance },
-    assistant: { mode: null, observedSource: 'unknown' },
     runs: {}, tasks: {}, attempts: {}, workers: {}, approvals: {}, checks: {}, usage: [], changeRequests: [], approvalHistory: [], modelCatalog: UNKNOWN_MODEL_CATALOG, modelAssignments: [], runners: [], limits: { maxConcurrentTotal: null }, settings: [],
   };
 }

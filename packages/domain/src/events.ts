@@ -111,8 +111,8 @@ export const EVENT_ACTOR_ALLOWLIST: Readonly<Partial<Record<EventType, readonly 
   /** The owner chose what to do with a restart offer: restart from the persisted input, or keep the task where policy places it. Human only. */
   'handover.decided': [H],
   /**
-   * The owner's browser reported where one AI call of a task ran (a route record). Human only: it is the owner's own report, untrusted and labelled as reported by the
-   * browser. Modes, the observed source, fallback, model id, timing and validation only: never prompt or output text.
+   * Legacy (v1, removed client reports): the owner's browser reported where one AI call of a task ran. Nothing emits it now; kept so v1 events still parse, with any
+   * step kind they carry (the payload is not read). Human only.
    */
   'inference.reported': [H],
   /** Legacy (v1, removed apply path): the owner accepted a patch proposal for a task, ids and hashes only. Nothing emits it now; kept so v1 events still parse. Human only. */

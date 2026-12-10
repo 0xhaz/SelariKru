@@ -2,7 +2,7 @@ import { RUNNER_RECENT_SECONDS, TaskSpecSchema, budgetUsed, checkDelegation, wor
 import { schema, withTx, type Tx } from '@selarikru/persistence';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { emit } from './events.ts';
-import { bumpRevision, loadAttempts, lockStatusRow } from './taskstate.ts';
+import { bumpRevision, countsTowardRepairs, loadAttempts, lockStatusRow } from './taskstate.ts';
 import type { SchedulerContext } from './types.ts';
 
 /**
@@ -56,8 +56,9 @@ export async function applyDelegation(ctx: Pick<SchedulerContext, 'db' | 'now'>,
       const spec = rev ? TaskSpecSchema.safeParse(rev.spec) : null;
       if (!status || !spec?.success) continue;
       const attempts = await loadAttempts(tx, key, status.currentRevision);
-      // Counted as the claim counts the attempt budget, against the task's own limit.
-      tasks.push({ taskId, role: spec.data.role, status: status.status, attemptsUsed: budgetUsed(attempts as unknown as Parameters<typeof budgetUsed>[0]), maxAttempts: spec.data.limits.maxAttempts, revision: status.currentRevision });
+      // Counted as the claim counts the repair budget (`countsTowardRepairs`): a v1 apply attempt spends no repair, so it never makes a reassignment hit the limit.
+      const counted = attempts.filter(countsTowardRepairs);
+      tasks.push({ taskId, role: spec.data.role, status: status.status, attemptsUsed: budgetUsed(counted as unknown as Parameters<typeof budgetUsed>[0]), maxAttempts: spec.data.limits.maxAttempts, revision: status.currentRevision });
     }
     const runnerIds = [...new Set(all.map((a) => a.workerId))];
     const workerRows = runnerIds.length === 0 ? [] : await tx.select({ runnerId: schema.runnerSettings.runnerId, field: schema.runnerSettings.field, desired: schema.runnerSettings.desired }).from(schema.runnerSettings)

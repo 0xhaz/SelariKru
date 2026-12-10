@@ -62,6 +62,15 @@ describe('the Project Manager\'s delegation', () => {
     for (const n of [1, 2, 3]) await t.db.insert(schema.attempts).values({ tenantId: TENANT, projectId: PROJECT, taskId: 't1', revision: 1, attemptId: `a${n}`, attemptNumber: n, fence: n, runner: 'w_back', outcome: 'failed', startedAt: clock.now(), endedAt: clock.now() } as never);
     expect((await delegate([{ taskId: 't1', workerId: 'w_back' }]))!.refuse[0]!.reason).toBe('retry_limit_reached');
   });
+
+  it('v1 apply attempts (source `proposal`) spend no repair: a failed task with two of them and one repair used can still be reassigned', async () => {
+    await seedTask(t.db, specFor('t1', { role: 'backend', maxAttempts: 3 }), 'failed');
+    for (const n of [1, 2]) {
+      await t.db.insert(schema.attempts).values({ tenantId: TENANT, projectId: PROJECT, taskId: 't1', revision: 1, attemptId: `v1_${n}`, attemptNumber: n, fence: n, runner: 'w_back', outcome: 'failed', modelRoute: 'none', modelProvider: 'selarikru', modelId: 'apply-proposal', assignmentSource: 'proposal', startedAt: clock.now(), endedAt: clock.now() } as never);
+    }
+    await t.db.insert(schema.attempts).values({ tenantId: TENANT, projectId: PROJECT, taskId: 't1', revision: 1, attemptId: 'a3', attemptNumber: 3, fence: 3, runner: 'w_back', outcome: 'failed', startedAt: clock.now(), endedAt: clock.now() } as never);
+    expect(await delegate([{ taskId: 't1', workerId: 'w_back' }])).toMatchObject({ apply: [{ taskId: 't1', workerId: 'w_back' }], refuse: [] });
+  });
 });
 
 describe('the claim honours delegation and roles', () => {

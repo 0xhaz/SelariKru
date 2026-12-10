@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CODING_WORKERS, DEFAULT_CODING_WORKERS, DEFAULT_NANO_INPUT_BUDGET_CHARS, parseCodingWorkers } from '@selarikru/domain';
+import { CODING_WORKERS, DEFAULT_CODING_WORKERS, parseCodingWorkers } from '@selarikru/domain';
 
 /** Thrown at startup when configuration is missing or invalid. `missing` names the absent settings. */
 export class ConfigError extends Error {
@@ -43,8 +43,6 @@ export const ControlApiConfigSchema = z
     pairingCodeTtlSeconds: posInt,
     /** How long a draft reclassification grant stays usable. Default 24 hours. */
     reclassificationGrantTtlSeconds: posInt.default(86_400),
-    /** The device model's input budget, in characters, that the route suggestion measures a task's estimated input against. Default `DEFAULT_NANO_INPUT_BUDGET_CHARS`. */
-    nanoInputBudgetChars: posInt.default(DEFAULT_NANO_INPUT_BUDGET_CHARS),
     expireLeasesIntervalMs: posInt,
     /** Which coding workers are dispatched to. Default `off`: no AI provider is connected, so no coding worker is assigned and tasks wait (`no_ai_provider`). */
     codingWorkers: z.enum(CODING_WORKERS).default(DEFAULT_CODING_WORKERS),
@@ -125,7 +123,6 @@ export function loadConfigFromEnv(env: Env): ControlApiConfig {
     },
     pairingCodeTtlSeconds: int(env, 'SELARIKRU_PAIRING_CODE_TTL_SECONDS'),
     ...(env['SELARIKRU_RECLASSIFICATION_GRANT_TTL_SECONDS'] ? { reclassificationGrantTtlSeconds: int(env, 'SELARIKRU_RECLASSIFICATION_GRANT_TTL_SECONDS') } : {}),
-    ...(env['SELARIKRU_NANO_INPUT_BUDGET_CHARS'] ? { nanoInputBudgetChars: int(env, 'SELARIKRU_NANO_INPUT_BUDGET_CHARS') } : {}),
     expireLeasesIntervalMs: int(env, 'SELARIKRU_EXPIRE_LEASES_INTERVAL_MS'),
     // Absent: `off`. Anything else but `claude_code` is refused at startup.
     codingWorkers: parseCodingWorkers(env['SELARIKRU_CODING_WORKERS']) ?? env['SELARIKRU_CODING_WORKERS'],

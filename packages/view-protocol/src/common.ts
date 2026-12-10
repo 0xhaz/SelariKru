@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const VIEW_SCHEMA_VERSION = 1 as const;
+export const VIEW_SCHEMA_VERSION = 2 as const;
 
 /** `observed` data came from the live system; `simulated` data is a fixture and never counts as evidence. */
 export const PROVENANCE = ['observed', 'simulated'] as const;

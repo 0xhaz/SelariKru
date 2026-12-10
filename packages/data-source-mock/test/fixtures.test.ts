@@ -134,7 +134,8 @@ describe('fixtures', () => {
     const { s, nowMs } = await snap('healthy-parallel-work');
     expect(worker(s, 'runner_local_1')).toMatchObject({ execution: 'local', modelRoute: 'unknown', availability: 'assigned', activity: null, assignment: null });
     expect(worker(s, 'runner_cloud_1')).toMatchObject({ execution: 'cloud', modelRoute: 'unknown', activity: null, assignment: null });
-    expect(s.assistant).toEqual({ mode: 'PREFER_ON_DEVICE', observedSource: 'on_device' });
+    // Snapshot v2: no browser assistant report.
+    expect(s).not.toHaveProperty('assistant');
     for (const w of Object.values(s.workers)) expect(effectiveWorkerHealth(w, nowMs, nowMs).health).toBe('healthy');
     expect(Object.values(s.tasks).filter((t) => t.status === 'running')).toHaveLength(2);
     expect(s.tasks[sc('healthy-parallel-work', 'api')]!.dependsOn).toEqual([]); // the snapshot knows; events never said
@@ -218,7 +219,6 @@ describe('fixtures', () => {
     expect(usageFor(s.usage, 'input_tokens', { taskId: sc('unknown-costs', 'api') })).toMatchObject({ total: '120400', provenance: 'observed' });
     expect(s.usage.filter((u) => u.figure.provenance === 'unavailable').every((u) => u.figure.quantity === null)).toBe(true);
     expect(worker(s, 'runner_cloud_1').modelRoute).toBe('unknown');
-    expect(s.assistant).toEqual({ mode: null, observedSource: 'unknown' });
     expect(s.tasks[sc('unknown-costs', 'batch')]).toMatchObject({ status: 'cancelled', cancelReason: 'budget_exhausted' });
   });
 

@@ -302,7 +302,7 @@ describe('acceptance goes through the existing plan-revision path', () => {
   afterAll(async () => { await h.app.close(); await t.close(); });
   beforeEach(async () => { await resetDb(t.db); });
 
-  it('the owner posts the mapped candidates; a non-owner cannot; client reports change nothing', async () => {
+  it('the owner posts the mapped candidates; a non-owner cannot; a client report is no route at all', async () => {
     const r = reviewPlanProposal(plan(), CONFIG, opts);
     if (!r.ok) throw new Error('expected ok');
     const body = { expectedRevision: 0, tasks: r.value.tasks };
@@ -311,11 +311,11 @@ describe('acceptance goes through the existing plan-revision path', () => {
     expect([401, 403]).toContain(intruder.status);
     expect(Number((await t.db.execute(sql`SELECT count(*)::int AS n FROM task_revisions`))[0]!['n'])).toBe(0);
 
-    // A client report claiming a route or acceptance does not create a plan or change a task.
+    // v2 (T1.4c): there is no client-report route, so a report claiming a route or acceptance creates no plan and changes no task.
     await seedTask(t.db, specFor('t1'));
     const before = JSON.stringify(await t.db.execute(sql`SELECT * FROM task_status`));
     const rep = await post(h.app, '/v1/tasks/t1/client-reports', { kind: 'inference', mode: 'ONLY_ON_DEVICE', observedSource: 'on_device' });
-    expect(rep.body.trust).toBe('untrusted');
+    expect(rep.status).toBe(404);
     expect(JSON.stringify(await t.db.execute(sql`SELECT * FROM task_status`))).toBe(before);
     expect(Number((await t.db.execute(sql`SELECT count(*)::int AS n FROM task_revisions WHERE task_id LIKE 'prop-%'`))[0]!['n'])).toBe(0);
 

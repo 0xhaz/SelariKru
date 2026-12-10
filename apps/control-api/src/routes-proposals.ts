@@ -7,8 +7,6 @@ import { z } from 'zod';
 import type { AppContext } from './app.ts';
 import { AppError } from './errors.ts';
 import { proposalContentSha256, reviewPlanProposal, toPlanReviewAppError, ProjectPlanConfigSchema, type VerifiedGrant } from './proposals.ts';
-import { derivePmPlanSpecs, pmPlanHash } from './pm-plan.ts';
-import { agentOutputGuard } from './agent-output-guard.ts';
 import { onboardingPlanSettings } from './routes-onboarding.ts';
 import { parseBody } from './routes-owner.ts';
 import { newId, requireProject, requireRun } from './store.ts';
@@ -20,8 +18,6 @@ const ReviewBodySchema = z
   .object({
     envelope: z.object({ operation: z.string().max(40), status: z.string().max(40), data: z.unknown() }).strict(),
     acknowledgedIssuePaths: z.array(z.string().max(200)).max(100).optional(),
-    /** H11 fix round 3: a Project Manager plan names the pmPlan call that produced it (its task and route record). */
-    agentProposal: z.object({ taskId: z.string().min(1).max(200), routeRecordId: z.string().regex(/^[A-Za-z0-9_-]{1,80}$/) }).strict().optional(),
     /** Present when the content derives from a restricted source: the draft and the grant the owner obtained. */
     restricted: z.object({ draftId: z.string().regex(SAFE_ID), grantId: z.string().regex(SAFE_ID) }).strict().optional(),
   })
@@ -84,16 +80,9 @@ export function registerProposalRoutes(app: FastifyInstance, ctx: AppContext): v
       }
     }
 
-    // H11 fix round 2 (I4): a Project Manager plan maps onto the run's current tasks (revises), reviewed with the same configuration.
-    if (body.envelope.operation === 'pmPlan') {
-      if (body.envelope.status !== 'ok') throw new AppError(422, 'proposal_not_acceptable', 'this proposal cannot be accepted', { reason: `status_${body.envelope.status}` });
-      // Fix round 3: bound to the call that produced it. Its record (and served context) must pass H5's guard, and the plan must be the output it hashed.
-      if (!body.agentProposal) throw new AppError(422, 'invalid_request', 'a Project Manager plan names the call that produced it', { reason: 'agent_proposal_missing' });
-      const rec = await agentOutputGuard(db, { tenantId: config.tenantId, projectId: run.projectId, taskId: body.agentProposal.taskId }, body.agentProposal.routeRecordId, 'pmPlan');
-      if (rec.outputSha256 !== pmPlanHash(body.envelope.data)) throw new AppError(409, 'plan_output_mismatch', 'this is not the plan the Project Manager call produced, so it is not accepted');
-      const tasks = await derivePmPlanSpecs(db, { tenantId: config.tenantId, projectId: run.projectId, runId: run.runId, routeRecordId: body.agentProposal.routeRecordId, plan: body.envelope.data, settings });
-      return reply.code(200).send({ expectedRevision: run.planRevision ?? 0, tasks, needsReview: false, droppedFields: [], issues: [] });
-    }
+    // v2 removed the Project Manager plan review (a `pmPlan` envelope bound to its call's route record, ruling R4): it returns in V4 bound to an agent-step attempt id.
+    // The body schema is strict, so `agentProposal` is refused; a `pmPlan` envelope is refused here rather than reviewed as an ordinary plan.
+    if (body.envelope.operation === 'pmPlan') throw new AppError(422, 'proposal_not_acceptable', 'a Project Manager plan cannot be reviewed here', { reason: 'pm_plan_not_supported' });
     const r = reviewPlanProposal(body.envelope, cfg.data, {
       taskIdPrefix: newId('prop').replace(/_/g, '-'),
       ...(body.acknowledgedIssuePaths ? { acknowledgedIssuePaths: body.acknowledgedIssuePaths } : {}),

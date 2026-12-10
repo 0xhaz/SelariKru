@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { AGENT_KINDS, AGENT_LIMITS, ROUTE_STEP_KINDS, agentOutputSchema, applyFileDiff, checkAgentOutput, checkPatch, diffSummary, parseUnifiedDiff, type AgentCheckContext, type AgentKind } from './index.ts';
+import { AGENT_KINDS, AGENT_LIMITS, agentOutputSchema, applyFileDiff, checkAgentOutput, checkPatch, diffSummary, parseUnifiedDiff, type AgentCheckContext, type AgentKind } from './index.ts';
 
 const IDS = ['AC-1', 'AC-2'];
 const BASE = 'line one\nline two\nline three\n';
 const files = new Map([['src/app.ts', BASE], ['src/util.ts', 'export const a = 1;\n']]);
 /** H11: what a Project Manager call may name. */
-const PM = { sourceIds: ['brain:c1'], taskIds: ['t1', 't2'], workerIds: ['w1'], briefItemIds: ['P1', 'P2'], briefQuestionIds: ['U1'] };
+const PM = { sourceIds: ['brain:c1'], taskIds: ['t1', 't2'], workerIds: ['w1'] };
 const ctx = (over: Partial<AgentCheckContext> = {}): AgentCheckContext => ({ criteriaIds: IDS, allowedPaths: ['src'], files, pm: PM, ...over });
 
 const GOOD_DIFF = ['--- a/src/app.ts', '+++ b/src/app.ts', '@@ -1,3 +1,3 @@', ' line one', '-line two', '+line 2', ' line three', ''].join('\n');
@@ -25,24 +25,8 @@ const GOOD: Record<AgentKind, unknown> = {
   triage: { summary: 'The post test failed.', category: 'test_failure', likelyCause: 'The route returns 200 instead of 201.', nextStep: 'Return 201 from the post route.', location: { file: 'src/app.ts', line: 2 } },
   prDescription: { title: 'Add posting', body: 'Adds the post route and screen.', criteriaCovered: ['AC-1'] },
   pmAnswer: { answer: 'The list screen waits on the API task.', citations: [{ sourceId: 'brain:c1', note: 'The plan orders the API first.' }] },
-  pmResearch: { answer: 'Most feedback boards sort by votes.', findings: [{ point: 'Sorting by recency is the simplest start.' }] },
   pmPlan: { tasks: [{ key: 'T1', title: 'API', description: 'Add the post route.', role: 'backend', requirementIds: ['AC-1'], paths: ['src/api'], dependsOn: [] }] },
   pmDelegate: { assignments: [{ taskId: 't1', workerId: 'w1', why: 'Backend work, and Aisyah is free.' }] },
-  // H13: the plan brief Nano formats on the device, and the cloud's checks of it.
-  pmBrief: {
-    goal: 'Let people post and sort feedback.',
-    items: [{ id: 'P1', text: 'Posts are sorted newest first.', kind: 'requirement', checkable: false, source: 'points', from: [1, 2] }, { id: 'P2', text: 'Most boards sort by votes.', kind: 'fact', checkable: true, source: 'conversation', from: [3] }],
-    uncertainties: [{ id: 'U1', question: 'Do boards need moderation?', from: [5] }],
-    omitted: [{ reason: 'private', from: [4] }],
-  },
-  pmVerify: {
-    items: [{ id: 'P2', verdict: 'supported', explanation: 'Several public boards sort by votes.', sources: [{ title: 'A board', url: 'https://example.org/a' }] }, { id: 'P1', verdict: 'not_checkable', explanation: 'A decision, not a fact.', sources: [] }],
-    uncertainties: [{ id: 'U1', answer: 'Most public boards moderate posts.', confidence: 'medium', sources: [] }],
-  },
-  pmVerifyNoWeb: {
-    items: [{ id: 'P2', verdict: 'consistent', explanation: 'Fits what is generally known.' }],
-    uncertainties: [{ id: 'U1', answer: 'Usually, yes.', confidence: 'low' }],
-  },
 };
 
 const BAD: Record<AgentKind, unknown[]> = {
@@ -56,8 +40,6 @@ const BAD: Record<AgentKind, unknown[]> = {
   prDescription: [{ title: 't'.repeat(73), body: 'b', criteriaCovered: [] }, { title: 't', body: 'b', criteriaCovered: ['AC-7'] }],
   // A citation to a source the call was not given; an extra field.
   pmAnswer: [{ answer: 'x', citations: [{ sourceId: 'brain:zz', note: 'n' }] }, { answer: 'x', citations: [], urls: ['https://example.com'] }],
-  // Web sources never come from the model's text: a findings URL field is refused.
-  pmResearch: [{ answer: 'x', findings: [{ point: 'p', url: 'https://example.com' }] }, { answer: '', findings: [] }],
   pmPlan: [{ tasks: [] }],
   // A task outside the plan, a worker that does not exist, and any widening field (paths, budget, a new role) are refused.
   pmDelegate: [
@@ -65,33 +47,12 @@ const BAD: Record<AgentKind, unknown[]> = {
     { assignments: [{ taskId: 't1', workerId: 'w1', why: 'w', allowedPaths: ['/'] }] }, { assignments: [{ taskId: 't1', workerId: 'w1', why: 'w', budgetUsd: 100 }] },
     { assignments: [{ taskId: 't1', workerId: 'w1', why: 'w', role: 'admin' }] }, { assignments: [] },
   ],
-  pmBrief: [
-    { goal: 'g', items: [{ id: 'P1', text: 't'.repeat(281), kind: 'fact', checkable: true, source: 'points', from: [1] }], uncertainties: [], omitted: [] },
-    { goal: 'g', items: Array.from({ length: 21 }, (_, i) => ({ id: `P${i + 1}`, text: 't', kind: 'fact', checkable: true, source: 'points', from: [1] })), uncertainties: [], omitted: [] },
-    { goal: 'g', items: [{ id: 'X1', text: 't', kind: 'fact', checkable: true, source: 'points', from: [1] }], uncertainties: [], omitted: [] },
-    { goal: 'g', items: [], uncertainties: [{ id: 'U1', question: 'q', from: [1] }], omitted: [{ reason: 'boring', from: [2] }] },
-    { goal: 'g', items: [{ id: 'P1', text: 't', kind: 'opinion', checkable: true, source: 'points', from: [1] }], uncertainties: [], omitted: [] },
-    // Fix round 1 (I1): every entry says which input lines it covers; an omitted entry names at least one.
-    { goal: 'g', items: [{ id: 'P1', text: 't', kind: 'fact', checkable: true, source: 'points' }], uncertainties: [], omitted: [] },
-    { goal: 'g', items: [], uncertainties: [], omitted: [{ reason: 'private', from: [] }] },
-    { goal: 'g', items: [{ id: 'P1', text: 't', kind: 'fact', checkable: true, source: 'points', from: [0] }], uncertainties: [], omitted: [] },
-  ],
-  // An id the brief did not have; a web verdict on the no-web variant; an explanation too long; a source with an extra field.
-  pmVerify: [
-    { items: [{ id: 'P9', verdict: 'supported', explanation: 'e', sources: [] }], uncertainties: [] },
-    { items: [{ id: 'P1', verdict: 'consistent', explanation: 'e', sources: [] }], uncertainties: [] },
-    { items: [{ id: 'P1', verdict: 'unclear', explanation: 'e'.repeat(401), sources: [] }], uncertainties: [] },
-    { items: [], uncertainties: [{ id: 'U1', answer: 'a', confidence: 'certain', sources: [] }] },
-  ],
-  pmVerifyNoWeb: [
-    { items: [{ id: 'P1', verdict: 'supported', explanation: 'e' }], uncertainties: [] },
-    { items: [{ id: 'P1', verdict: 'unclear', explanation: 'e', sources: [{ title: 't', url: 'https://example.org' }] }], uncertainties: [] },
-  ],
 };
 
 describe('agent output schemas', () => {
-  it('there is one agent per step kind the route suggestion knows', () => {
-    expect([...AGENT_KINDS]).toEqual([...ROUTE_STEP_KINDS]);
+  it('v2 keeps eleven agent kinds; the plan brief, its checks and web research are gone from the live schemas', () => {
+    expect([...AGENT_KINDS]).toEqual(['brief', 'criteria', 'plan', 'breakdown', 'patch', 'review', 'triage', 'prDescription', 'pmAnswer', 'pmPlan', 'pmDelegate']);
+    for (const gone of ['pmResearch', 'pmBrief', 'pmVerify', 'pmVerifyNoWeb']) expect(AGENT_KINDS).not.toContain(gone);
   });
 
   for (const kind of AGENT_KINDS) {
@@ -105,13 +66,6 @@ describe('agent output schemas', () => {
       }
     });
   }
-
-  it('H13: a plan brief with two items of one id is refused as a duplicate key', () => {
-    const dup = { goal: 'g', items: [{ id: 'P1', text: 'a', kind: 'fact', checkable: true, source: 'points', from: [1] }, { id: 'P1', text: 'b', kind: 'fact', checkable: true, source: 'points', from: [1] }], uncertainties: [], omitted: [] };
-    expect(checkAgentOutput('pmBrief', dup, ctx())).toMatchObject({ ok: false, issues: [{ code: 'duplicate_key' }] });
-    const dupQ = { goal: 'g', items: [], uncertainties: [{ id: 'U1', question: 'a', from: [1] }, { id: 'U1', question: 'b', from: [2] }], omitted: [] };
-    expect(checkAgentOutput('pmBrief', dupQ, ctx())).toMatchObject({ ok: false, issues: [{ code: 'duplicate_key' }] });
-  });
 
   it('H13: a Project Manager plan may carry an architecture section of at most 2,000 characters', () => {
     const plan = GOOD.pmPlan as Record<string, unknown>;

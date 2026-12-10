@@ -1,14 +1,13 @@
-import { demoPlanBriefNotes } from './plan-brief.ts';
 import {
-  AuthorizedTerminalRequestSchema, AuthorizedViewCommandSchema, CriteriaRevisionRequestSchema, CursorSchema, DataSourceException, TERMINAL_MAX_LINES, applyEvent, approvalStateAt, cursorToSequence, emptySnapshot,
+  AuthorizedTerminalRequestSchema, AuthorizedViewCommandSchema, CursorSchema, DataSourceException, TERMINAL_MAX_LINES, applyEvent, approvalStateAt, cursorToSequence, emptySnapshot,
   isoOf, projectionFromSnapshot, sequenceToCursor,
   isReverifiableReason,
   type AuthorizedTerminalRequest, type AuthorizedViewCommand, type ChangeRequestView, type Clock, type ModelAssignmentView, type ModelCatalogView, type CommandReceipt, type DataSourceError, type EngineeringDataSource, type NotDelivered, type ProjectViewEvent,
   type ProjectViewSnapshot, type ProjectionState, type RunView, type ScopeAssessment, type SettingView, type TaskView, type BoundedAutonomy, type DelegationReceipt, type TerminalChannel, type TerminalControlChannel, type TerminalControlState, type TerminalState,
 } from '@selarikru/view-protocol';
-import { AiCheckpointSchema, effectiveRoutePolicy, escalationDecision, serverCheckpointRefusal, type AiCheckpoint, MAX_ATTEMPTS_CAP, canonicalJson, mapPmPlan, sha256Hex, checkDelegation, delegationOutputSha256, workerNameProblem, workerRoleOf, PROJECT_MANAGER_ROLE, RoutePolicyModeSchema, approvalUnavailableReason, strongerLabel, criterionDescription, isCloudCapable, SETTING_ENFORCER, type RouteRecord, type SettingChange } from '@selarikru/domain';
+import { MAX_ATTEMPTS_CAP, checkDelegation, workerNameProblem, workerRoleOf, PROJECT_MANAGER_ROLE, approvalUnavailableReason, criterionDescription, SETTING_ENFORCER, type SettingChange } from '@selarikru/domain';
 import type { VirtualClock } from './clock.ts';
-import { DEMO_CATALOG, FIXTURE_T0_MS, HUMAN, INTEGRATION, REAPER, SCHEDULER, scoped, type Fixture, type TaskSeed } from './builder.ts';
+import { DEMO_CATALOG, FIXTURE_T0_MS, HUMAN, INTEGRATION, REAPER, SCHEDULER, type Fixture, type TaskSeed } from './builder.ts';
 import { buildDemoFixtures } from './fixtures.ts';
 import { mulberry32, seededId } from './prng.ts';
 import { createDemoBrain } from './brain.ts';
@@ -16,8 +15,6 @@ import { createDemoStack } from './stack.ts';
 import { createDemoSkills } from './skills.ts';
 import { createDemoProduct } from './product.ts';
 import { createDemoHandover } from './handover.ts';
-import { checkDestination, demoTaskContext, reviseDemoCriteria } from './agent-context.ts';
-import { routeLockOf, routeRecordOf, runRouteDefaultOf, seededRouteRecords, seededRouteSettings, taskRouteOf, withRouteLocks, type FixtureRoutes } from './routes.ts';
 
 interface Subscriber {
   cursor: number;
@@ -51,35 +48,12 @@ interface Project {
   /** Scripted events held back while their run is paused: an attempt start, and everything after it for that task. Released, in order, on resume. */
   held: ProjectViewEvent[];
   readonly heldTasks: Set<string>;
-  /** Every route record per task, newest first, as the browser reported them. */
-  readonly routeRecords: Map<string, RouteRecord[]>;
-  /** Criteria reworded by an accepted proposal, by task. Simulated. */
-  readonly criteria: Map<string, { id: string; text: string }[]>;
-  /** Proposals accepted in the demo, by proposal id, with the key that accepted them. Nothing is applied. */
-  /** As the server's backstop: the label of each served context, by context id, and the context each reported call names, by request id. Simulated. */
-  readonly contextLabels: Map<string, string>;
-  readonly reportContexts: Map<string, { taskId: string; contextId: string | null; locked: boolean }>;
-  /** H11 fix round 1: each pmDelegate record authorises one delegation: the request it was used for (to replay a retry) and its answer. */
-  readonly usedDelegations: Map<string, { print: string; result: DelegationReceipt }>;
-  /** H12: AI step checkpoints the demo keeps as the server would: public and internal only, by checkpoint id. Simulated. */
-  readonly aiCheckpoints: Map<string, AiCheckpoint>;
-  /** H13 fix round 1 (H2): checkpoint ids the owner deleted. Never listed or stored again. */
-  readonly deletedCheckpoints: Set<string>;
-  /** Fix round 2 (N4): the claim token of each checkpoint being sent. */
-  readonly claimTokens: Map<string, string>;
 }
-
-const NO_ROUTES: FixtureRoutes = { runDefault: null, tasks: {} };
 
 export interface MockOptions {
   readonly clock: VirtualClock;
   /** Defaults to the ten named fixtures. */
   readonly fixtures?: readonly Fixture[];
-  /**
-   * H12 fix round 2 (N1): the demo's simulated offline (Debug › Go offline). While it is true, the checkpoint calls fail as a network failure would against the
-   * live server, so the demo behaves as live does. Absent: never offline.
-   */
-  readonly isOffline?: () => boolean;
   /**
    * H9 fix round 1 (H1): coding workers on, with their catalog and the model each attempt records (`CLAUDE_DEMO` for dev `?demo&codingWorkers=claude_code`).
    * Absent: coding workers off, no AI provider connected: no harness is listed, and an attempt records no model.
@@ -162,7 +136,6 @@ function seedTask(seed: TaskSeed, runId: string, at: string, prior?: TaskView): 
  */
 export function createMockDataSource(options: MockOptions): MockDataSource {
   const { clock } = options;
-  const offlineCheck = (): void => { if (options.isOffline?.()) throw fail('unavailable', 'unavailable: network error (demo offline)', true); };
   const timeOf = (p: Project): number => clock.nowMs() + p.fixture.startSec * 1000;
   const projects = new Map<string, Project>();
   let closed = false;
@@ -172,15 +145,7 @@ export function createMockDataSource(options: MockOptions): MockDataSource {
       fixture, pending: forCodingWorkers(fixture.events, options.codingWorkers ?? null), released: [], subscribers: new Set(), receipts: new Map(), changeRequests: [...(fixture.changeRequests ?? [])], reverifyCounts: new Map(),
       // A fixture's own catalog (no-data: nothing detected) keeps its providers, and follows the build's coding-workers setting.
       modelCatalog: fixture.modelCatalog ? (options.codingWorkers ? { ...fixture.modelCatalog, codingWorkers: options.codingWorkers.catalog.codingWorkers } : fixture.modelCatalog) : options.codingWorkers?.catalog ?? DEMO_CATALOG, modelAssignments: (fixture.modelAssignments ?? []).map((a) => ({ ...a, state: a.state ?? 'applied' as const })), assignmentRevisions: new Map((fixture.modelAssignments ?? []).map((a) => [`${a.scope}:${a.key}`, a.revision])),
-      settings: fixture.routes ? seededRouteSettings(fixture.routes, isoOf(clock.nowMs() + fixture.startSec * 1000)) : [], cancels: new Map(), held: [], heldTasks: new Set(),
-      criteria: new Map(),
-      contextLabels: new Map(),
-      reportContexts: new Map(),
-      usedDelegations: new Map(),
-      aiCheckpoints: new Map(),
-      deletedCheckpoints: new Set(),
-      claimTokens: new Map(),
-      routeRecords: fixture.routes ? seededRouteRecords(fixture.routes, seededRouteSettings(fixture.routes, ''), scoped(fixture.id, 'run')) : new Map(),
+      settings: [], cancels: new Map(), held: [], heldTasks: new Set(),
       state: projectionFromSnapshot(emptySnapshot({ projectId: fixture.projectId, observedAt: isoOf(clock.nowMs() + fixture.startSec * 1000), provenance: 'simulated' })),
     });
   }
@@ -204,22 +169,7 @@ export function createMockDataSource(options: MockOptions): MockDataSource {
       const planRevision = Number(event.payload['planRevision'] ?? 1);
       const ids = Array.isArray(event.payload['taskIds']) ? (event.payload['taskIds'] as string[]) : [];
       let tasks = snap.tasks;
-      // A criteria revision accepted in the demo re-plans a task the fixture has no new seed for: its next revision, planned again, as the plan route does.
-      const replanned = Array.isArray(event.payload['replanned']) ? (event.payload['replanned'] as string[]) : [];
-      // A Project Manager plan the demo accepted (fix round 2): its items carry the PM's title, role and dependencies.
-      const pmItems = Array.isArray(event.payload['pmPlan']) ? (event.payload['pmPlan'] as { taskId: string; revision: number; title: string; role: string; dependencies: { taskId: string }[] }[]) : [];
-      for (const m of pmItems) {
-        const prior = tasks[m.taskId];
-        const base: TaskView = prior ?? { taskId: m.taskId, runId: event.runId, revision: 1, aggregateRevision: 0, title: m.title, role: m.role, dependsOn: [], status: 'planned', statusReason: null, placementBlock: null, cancelRequested: null, cancelReason: null, supersededByRevision: null, attemptIds: [], activeAttemptId: null, enteredStatusAt: event.occurredAt, latestEvidence: null };
-        tasks = { ...tasks, [m.taskId]: { ...base, revision: m.revision, aggregateRevision: base.aggregateRevision + 1, title: m.title, role: m.role, dependsOn: m.dependencies.map((d) => d.taskId), status: 'planned', statusReason: null, placementBlock: null, activeAttemptId: null, enteredStatusAt: event.occurredAt, supersededByRevision: null } };
-      }
       for (const id of ids) {
-        if (pmItems.some((m) => m.taskId === id)) continue;
-        const prior = tasks[id];
-        if (replanned.includes(id) && prior) {
-          tasks = { ...tasks, [id]: { ...prior, revision: prior.revision + 1, aggregateRevision: prior.aggregateRevision + 1, status: 'planned', statusReason: null, placementBlock: null, activeAttemptId: null, enteredStatusAt: event.occurredAt, supersededByRevision: null } };
-          continue;
-        }
         const seed = seedFor(id, planRevision);
         if (seed) tasks = { ...tasks, [id]: seedTask(seed, event.runId, event.occurredAt, tasks[id]) };
       }
@@ -441,23 +391,12 @@ export function createMockDataSource(options: MockOptions): MockDataSource {
         return [id, { ...w, lastHeartbeatAt: a.lastHeartbeatAt, latestAction }];
       }),
     );
-    const routes = p.fixture.routes;
     const runs = Object.fromEntries(Object.entries(s.runs).map(([id, r]) => [id, {
       ...r, criteria: criteriaOf(p, id), evidence: evidenceOf(p, id), scopeAssessment: scopeAssessmentOf(p, id), policy: policyOf(p, r, workers),
-      ...(routes ? { routePolicy: runRouteDefaultOf(routes, p.settings, id) } : {}),
     }]));
-    const tasks = routes ? Object.fromEntries(Object.entries(s.tasks).map(([id, t]) => [id, { ...t, route: routeViewOf(p, t) }])) : s.tasks;
-    return { ...s, runs, tasks, attempts, workers, modelCatalog: p.modelCatalog, modelAssignments: p.modelAssignments.map((a) => ({ ...a })), settings: [...withRouteLocks(p.fixture.routes ?? NO_ROUTES, p.settings), ...demoNames(Object.keys(workers), p.settings, DEMO_NAMED_AT)], meta: { ...s.meta, observedAt: isoOf(timeOf(p)) }, assistant: p.fixture.assistant, usage: [...p.fixture.usage], changeRequests: p.changeRequests.map((c) => ({ ...c })), approvalHistory: historyOf(s), limits: { maxConcurrentTotal: 2 },
+    return { ...s, runs, attempts, workers, modelCatalog: p.modelCatalog, modelAssignments: p.modelAssignments.map((a) => ({ ...a })), settings: [...p.settings, ...demoNames(Object.keys(workers), p.settings, DEMO_NAMED_AT)], meta: { ...s.meta, observedAt: isoOf(timeOf(p)) }, usage: [...p.fixture.usage], changeRequests: p.changeRequests.map((c) => ({ ...c })), approvalHistory: historyOf(s), limits: { maxConcurrentTotal: 2 },
       runners: [...new Set(Object.values(workers).map((w) => w.workerId))].sort().map((runnerId) => ({ runnerId, location: runnerId.includes('cloud') ? ('cloud' as const) : ('local' as const), label: null, lastSeenAt: isoOf(Date.parse(Object.values(workers).find((w) => w.workerId === runnerId)!.lastHeartbeatAt ?? isoOf(timeOf(p)))) })),
     };
-  }
-
-  function contextState(p: Project, runId: string) {
-    return { routes: p.fixture.routes, criteria: p.criteria, planRevision: p.state.snapshot.runs[runId]?.planRevision ?? 0 };
-  }
-
-  function routeViewOf(p: Project, t: { taskId: string; runId: string }) {
-    return taskRouteOf(p.fixture.routes ?? NO_ROUTES, p.settings, t.runId, t.taskId, p.routeRecords.get(t.taskId)?.[0]);
   }
 
   /** The demo run's effective policy, built the way the server builds it from its rows. Simulated; never a real limit. */
@@ -483,10 +422,8 @@ export function createMockDataSource(options: MockOptions): MockDataSource {
   }
 
   const prng = mulberry32(0x5e1a);
-  /** Claim tokens draw from their own sequence, so they never shift the demo's event ids. */
-  const claimPrng = mulberry32(0xc1a1);
   type CommandEvent = 'task.delegated' | 'plan.accepted' | 'proposal.accepted' | 'task.cancel_requested' | 'task.ready' | 'approval.granted' | 'approval.denied' | 'task.cancelled' | 'task.reopened' | 'run.reduced_scope_accepted' | 'change.proposed' | 'run.created' | 'settings.changed' | 'settings.applied' | 'run.cancel_requested' | 'run.cancelled'
-    | 'handover.requested' | 'attempt.failed' | 'attempt.fenced' | 'attempt.started' | 'attempt.route_changed' | 'checkpoint.recorded' | 'checkpoint.refused' | 'handover.decided' | 'inference.reported';
+    | 'handover.requested' | 'attempt.failed' | 'attempt.fenced' | 'attempt.started' | 'attempt.route_changed' | 'checkpoint.recorded' | 'checkpoint.refused' | 'handover.decided';
   /** Who the services record as the actor of each simulated type that is not a person's. */
   const SCHEDULER_TYPES: readonly CommandEvent[] = ['task.ready', 'attempt.started', 'attempt.route_changed', 'checkpoint.recorded'];
   const SYSTEM_TYPES: readonly CommandEvent[] = ['attempt.failed', 'attempt.fenced', 'checkpoint.refused'];
@@ -552,14 +489,10 @@ export function createMockDataSource(options: MockOptions): MockDataSource {
       ? { ...c.args.change, value: c.args.change.value.trim() } as SettingChange : c.args.change;
     const snap = p.state.snapshot;
     let eventRun: string;
-    if (change.scope === 'run' || change.scope === 'task') {
-      const task = change.scope === 'task' ? snap.tasks[key] : undefined;
-      if (change.scope === 'task' && !task) return rejected(c.idempotencyKey, 'unknown_target');
-      const r = snap.runs[task ? task.runId : key];
+    if (change.scope === 'run') {
+      const r = snap.runs[key];
       if (!r) return rejected(c.idempotencyKey, 'unknown_target');
       if (['merged', 'failed', 'cancelled'].includes(r.lifecycle) || r.cancel) return rejected(c.idempotencyKey, 'run_closed');
-      // The data lock, as on the server: a cloud-capable override on a task with restricted data is refused.
-      if (change.field === 'route_override' && change.value !== null && isCloudCapable(change.value) && routeLockOf(p.fixture.routes ?? NO_ROUTES, key)) return rejected(c.idempotencyKey, 'route_locked_restricted');
       eventRun = r.runId;
     } else {
       if (!snap.workers[key]) return rejected(c.idempotencyKey, 'unknown_target');
@@ -649,22 +582,6 @@ export function createMockDataSource(options: MockOptions): MockDataSource {
     if (c.command === 'assignment.set') return setAssignment(p, c, op);
     if (c.command === 'setting.set') return setSetting(p, c, op);
     if (c.command === 'run.cancel') return cancelRun(p, c, op);
-    // As the server: the record's effective mode, fallback and conformance come from the policy, not the report. Metadata only.
-    if (c.command === 'route.report') {
-      const task = snap.tasks[c.args.taskId];
-      if (!task) return rejected(c.idempotencyKey, 'unknown_target');
-      const recordId = `${c.args.taskId}.route_${c.args.report.requestId}`;
-      // As the server: one served context backs one call.
-      const ctx = c.args.report.contextId;
-      if (ctx !== undefined && [...p.reportContexts.entries()].some(([req, v]) => v.contextId === ctx && req !== c.args.report.requestId)) return rejected(c.idempotencyKey, 'stale_revision');
-      const earlier = p.routeRecords.get(c.args.taskId) ?? [];
-      if (earlier.some((x) => x.recordId === recordId)) return receipt(c.idempotencyKey, { operationId: recordId, accepted: true, execution: 'applied', replayed: true });
-      const record = routeRecordOf({ routes: p.fixture.routes ?? NO_ROUTES, settings: p.settings, runId: task.runId, taskId: task.taskId, taskRevision: task.revision, recordId, at: isoOf(timeOf(p)), report: c.args.report });
-      p.routeRecords.set(task.taskId, [record, ...earlier]);
-      p.reportContexts.set(c.args.report.requestId, { taskId: task.taskId, contextId: c.args.report.contextId ?? null, locked: record.locked });
-      appendCommandEvent(p, task.taskId, 'inference.reported', { revision: task.revision, record }, { revisionStep: 0 });
-      return receipt(c.idempotencyKey, { operationId: recordId, accepted: true, execution: 'applied' });
-    }
     // Mirrors the owner route: a new run, in planning, with no plan. The demo has no recorded ceiling to enforce.
     if (c.command === 'run.start_new') {
       const runId = `run_${seededId(prng, 'sim')}`;
@@ -788,208 +705,11 @@ export function createMockDataSource(options: MockOptions): MockDataSource {
     handoverAction: (projectId, action) => handover.act(project(projectId).fixture.projectId, action),
     getHandoverDiff: (projectId, taskId, checkpointId, path) => handover.diff(project(projectId).fixture.projectId, taskId, checkpointId, path),
 
-    /** One task's route, as fresh as the mock's own rows: the effective policy, the lock, the suggestion, and every record, newest first. Simulated. */
-    planBriefSample: (projectId) => demoPlanBriefNotes(projectId),
-
-    async getTaskRoute(projectId, taskId) {
-      const p = project(projectId);
-      const t = p.state.snapshot.tasks[taskId];
-      if (!t) throw fail('unavailable', `no task ${taskId} in this project`);
-      return { taskId, revision: t.revision, runId: t.runId, route: routeViewOf(p, t), records: [...(p.routeRecords.get(taskId) ?? [])] };
-    },
-
-    /** What the demo's task agents read: simulated, with a bundle built by the domain code for the asked destination. */
-    async getTaskContext(projectId, taskId, destination, callOverride, contextId) {
-      const p = project(projectId);
-      const t = p.state.snapshot.tasks[taskId];
-      if (!t) throw fail('unavailable', `no task ${taskId} in this project`);
-      const call = callOverride ? RoutePolicyModeSchema.safeParse(callOverride) : null;
-      if (call && !call.success) throw fail('invalid_event', 'callOverride must be a route mode');
-      checkDestination(destination, routeViewOf(p, t), routeLockOf(p.fixture.routes ?? NO_ROUTES, t.taskId), call?.data ?? null);
-      const served = demoTaskContext(contextState(p, t.runId), t, destination);
-      if (contextId) p.contextLabels.set(contextId, strongerLabel(served.task.classification, served.bundle.claims.length === 0 ? 'public' : (served.bundle.contentLabel ?? 'restricted')));
-      return served;
-    },
-
-    /** Counts only, refused like the context: the demo's input size for one destination. */
-    async getTaskContextSize(projectId, taskId, destination) {
-      const p = project(projectId);
-      const t = p.state.snapshot.tasks[taskId];
-      if (!t) throw fail('unavailable', `no task ${taskId} in this project`);
-      checkDestination(destination, routeViewOf(p, t), routeLockOf(p.fixture.routes ?? NO_ROUTES, t.taskId), null);
-      const c = demoTaskContext(contextState(p, t.runId), t, destination);
-      const inputChars = c.task.title.length + (c.task.description?.length ?? 0) + c.task.criteria.reduce((n, x) => n + x.text.length, 0) + c.bundle.claims.reduce((n, x) => n + x.text.length + x.heading.length, 0);
-      return { taskId, destination, hasChange: c.change !== null, inputChars };
-    },
-
-    // H12: AI step checkpoints, with the server's refusals: the storage split, the task's lock, a locked call record, a restricted served context, secrets.
-    async saveAiCheckpoint(projectId, checkpoint) {
-      offlineCheck();
-      const p = project(projectId);
-      const parsed = AiCheckpointSchema.safeParse(checkpoint);
-      if (!parsed.success) throw fail('unavailable', 'invalid_request: not a checkpoint');
-      const cp = parsed.data;
-      if (cp.projectId !== projectId) throw fail('unavailable', 'checkpoint_project_mismatch: this checkpoint names another project');
-      // Fix round 3 (R3): as the server, only the send claim moves a checkpoint to sending.
-      if (cp.status === 'sending') throw fail('unavailable', 'invalid_request: a save cannot set a checkpoint sending; claim it first');
-      const own = serverCheckpointRefusal(cp);
-      if (own === 'checkpoint_secret') throw fail('unavailable', 'checkpoint_secret: this checkpoint carries something shaped like a credential');
-      const restricted = (): DataSourceException => fail('unavailable', 'checkpoint_restricted: this checkpoint holds restricted data, so it stays in this browser');
-      if (own !== null) throw restricted();
-      if (!p.state.snapshot.tasks[cp.taskId]) throw fail('unavailable', 'task_not_found: no such task');
-      if (routeLockOf(p.fixture.routes ?? NO_ROUTES, cp.taskId)) throw restricted();
-      if (cp.routeRecordId !== null) {
-        const rec = (p.routeRecords.get(cp.taskId) ?? []).find((r) => r.requestId === cp.routeRecordId);
-        if (rec && (rec.locked || rec.inputLabel === 'restricted' || rec.inputLabel === 'secret')) throw restricted();
-      }
-      if (cp.inputs.contextId !== null) {
-        const label = p.contextLabels.get(cp.inputs.contextId);
-        if (label !== undefined && !['public', 'internal'].includes(label)) throw restricted();
-      }
-      if (p.deletedCheckpoints.has(cp.checkpointId)) throw fail('unavailable', 'checkpoint_deleted: this checkpoint was deleted by its owner and is not stored again');
-      const prior = p.aiCheckpoints.get(cp.checkpointId);
-      if (prior && prior.taskId !== cp.taskId) throw fail('unavailable', 'checkpoint_not_found: no such checkpoint');
-      if (prior && !['running', 'waiting', 'sending'].includes(prior.status) && prior.status !== cp.status) throw fail('unavailable', `checkpoint_closed: this step was already ${prior.status.replace(/_/g, ' ')}`);
-      // Fix round 2 (N4): as the server, a row being sent takes a save only from the claiming tab's token, and only to what a send ends in.
-      // Fix round 3 (R4): and, as the server, another tab may close a claim left for more than 30 minutes as abandoned without the token.
-      const staleClaim = prior?.status === 'sending' && cp.status === 'abandoned' && timeOf(p) - Date.parse(prior.updatedAt) > 30 * 60_000;
-      if (prior?.status === 'sending' && !staleClaim && !(cp.claimToken !== undefined && cp.claimToken === p.claimTokens.get(cp.checkpointId) && ['sent', 'waiting', 'moved_to_device', 'abandoned'].includes(cp.status))) {
-        throw fail('unavailable', 'checkpoint_claimed: another tab is sending this step');
-      }
-      p.claimTokens.delete(cp.checkpointId);
-      const { claimToken: _token, ...stored } = cp;
-      void _token;
-      p.aiCheckpoints.set(cp.checkpointId, { ...stored, escalatedAt: prior?.escalatedAt ?? null });
-    },
-    async deleteAiCheckpoint(projectId, checkpointId) {
-      offlineCheck();
-      const p = project(projectId);
-      p.aiCheckpoints.delete(checkpointId);
-      p.claimTokens.delete(checkpointId);
-      p.deletedCheckpoints.add(checkpointId);
-    },
-    async listAiCheckpoints(projectId) {
-      offlineCheck();
-      const p = project(projectId);
-      // Fix round 3 (R4): as the server, each row is judged again by its task's lock now; an unknown task is withheld.
-      return [...p.aiCheckpoints.values()].filter((c) => p.state.snapshot.tasks[c.taskId] !== undefined && routeLockOf(p.fixture.routes ?? NO_ROUTES, c.taskId) === null)
-        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map((c) => ({ ...c }));
-    },
-    async claimAiCheckpointSend(projectId, checkpointId) {
-      offlineCheck();
-      const p = project(projectId);
-      const cp = p.aiCheckpoints.get(checkpointId);
-      if (!cp) throw fail('unavailable', 'checkpoint_not_found: no such checkpoint');
-      if (cp.status !== 'waiting') throw fail('unavailable', `checkpoint_claimed: this step is ${cp.status.replace(/_/g, ' ')}, not waiting`);
-      const next = { ...cp, status: 'sending' as const, updatedAt: isoOf(timeOf(p)) };
-      p.aiCheckpoints.set(checkpointId, next);
-      const claimToken = seededId(claimPrng, 'claim').replace(/[^A-Za-z0-9_-]/g, '_').padEnd(24, '0').slice(0, 48);
-      p.claimTokens.set(checkpointId, claimToken);
-      return { ...next, claimToken };
-    },
-    async claimAiCheckpointEscalation(projectId, checkpointId) {
-      offlineCheck();
-      const p = project(projectId);
-      const cp = p.aiCheckpoints.get(checkpointId);
-      if (!cp) throw fail('unavailable', 'checkpoint_not_found: no such checkpoint');
-      const routes = p.fixture.routes ?? NO_ROUTES;
-      const lock = routeLockOf(routes, cp.taskId);
-      const override = p.settings.find((s) => s.scope === 'task' && s.key === cp.taskId && s.field === 'route_override')?.desired ?? null;
-      const mode = effectiveRoutePolicy({ call: null, task: (override as never) ?? null, run: runRouteDefaultOf(routes, p.settings, cp.runId).value, lock }).mode;
-      const d = escalationDecision(cp, { mode, lock: lock !== null });
-      if (!d.ok) throw fail('unavailable', `escalation_refused: ${d.reason}`);
-      const next = { ...cp, escalatedAt: isoOf(timeOf(p)) };
-      p.aiCheckpoints.set(checkpointId, next);
-      return { ...next };
-    },
-
-    /**
-     * H11: the Project Manager's delegation, simulated with the server's rule (`checkDelegation`): only the accepted plan's tasks, to enabled workers of the task's
-     * role, from a recorded pmDelegate call. Applied ones are recorded as `task.delegated` by agent:pm. Demo data, never evidence.
-     */
-    async delegate(projectId, runId, request) {
-      const p = project(projectId);
-      const snap = p.state.snapshot;
-      const run = snap.runs[runId];
-      if (!run) throw fail('unavailable', `run_not_found: no run ${runId}`);
-      const rec = (p.routeRecords.get(request.subjectTaskId) ?? []).find((r) => r.requestId === request.routeRecordId);
-      if (!rec || rec.stepKind !== 'pmDelegate' || rec.status !== 'ok') throw fail('unavailable', 'route_record_missing: there is no record of the delegation call');
-      // The server's backstop (H5's guard), as the server runs it: a locked call, or one whose served context held restricted data or is unknown, is refused.
-      if (rec.locked) throw fail('unavailable', 'proposal_from_restricted_call: Restricted work stays on this device');
-      const call = p.reportContexts.get(request.routeRecordId);
-      const servedLabel = call?.contextId ? p.contextLabels.get(call.contextId) : undefined;
-      if (servedLabel === undefined || !['public', 'internal'].includes(servedLabel)) throw fail('unavailable', 'proposal_from_restricted_context: this came from a call whose context held restricted data, or that the demo cannot vouch for');
-      // Bound to the call: its own output, under the plan revision it read and that is still in force, once.
-      if (rec.outputSha256 !== delegationOutputSha256(request.assignments)) throw fail('unavailable', 'delegation_output_mismatch: these are not the assignments the call produced');
-      if (rec.planRevision !== request.planRevision || rec.planRevision !== run.planRevision) throw fail('unavailable', 'plan_revision_changed: the plan changed since the call');
-      const print = JSON.stringify(request);
-      const used = p.usedDelegations.get(request.routeRecordId);
-      if (used) {
-        if (used.print === print) return used.result;
-        throw fail('unavailable', 'route_record_used: this call already authorised a delegation');
-      }
-      const result = applyDemoDelegation(p, runId, request.planRevision, request.assignments, 'agent');
-      p.usedDelegations.set(request.routeRecordId, { print, result });
-      return result;
-    },
-
-    /**
-     * H11 fix round 1 (I4): the owner accepts a Project Manager plan, judged as the server judges it (the pmPlan call's record and served context). The demo keeps
-     * its own tasks: a simulated `plan.accepted` moves the run's plan revision, so delegation can follow under it. Demo data, never evidence.
-     */
-    async acceptPmPlan(projectId, runId, request) {
-      const p = project(projectId);
-      const run = p.state.snapshot.runs[runId];
-      if (!run) throw fail('unavailable', `run_not_found: no run ${runId}`);
-      const rec = (p.routeRecords.get(request.subjectTaskId) ?? []).find((r) => r.requestId === request.routeRecordId);
-      if (!rec || rec.stepKind !== 'pmPlan' || rec.status !== 'ok') throw fail('unavailable', 'route_record_missing: there is no record of the plan call');
-      if (rec.locked) throw fail('unavailable', 'proposal_from_restricted_call: Restricted work stays on this device');
-      const call = p.reportContexts.get(request.routeRecordId);
-      const servedLabel = call?.contextId ? p.contextLabels.get(call.contextId) : undefined;
-      if (servedLabel === undefined || !['public', 'internal'].includes(servedLabel)) throw fail('unavailable', 'proposal_from_restricted_context: this came from a call whose context held restricted data, or that the demo cannot vouch for');
-      if (request.expectedPlanRevision !== run.planRevision) throw fail('unavailable', 'stale_revision: the plan changed since the Project Manager drafted this');
-      // The server's mapping (fix round 2, I4): `revises` makes the next revision of that task, a task without it is new, T-key dependencies map to the final ids,
-      // and tasks the plan does not mention stay as they are.
-      // Bound to the call's output, as on the server (fix round 3): the plan must be the one its record hashed.
-      if (rec.outputSha256 !== sha256Hex(canonicalJson(request.plan))) throw fail('unavailable', 'plan_output_mismatch: this is not the plan the Project Manager call produced');
-      // The demo's real plan paths (it has no per-role paths), so a path outside them is refused, as is any path that is not plain (fix round 3, N3).
-      const existing = Object.values(p.state.snapshot.tasks).filter((t) => t.runId === runId && t.status !== 'cancelled' && t.status !== 'superseded')
-        .map((t) => ({ taskId: t.taskId, revision: t.revision, role: t.role ?? '', locked: (t.route?.lock ?? routeLockOf(p.fixture.routes ?? NO_ROUTES, t.taskId)) !== null, allowedPaths: [...DEMO_PLAN_PATHS] }));
-      const projectRoles = [...new Set(Object.values(p.state.snapshot.tasks).map((t) => t.role).filter((r): r is string => typeof r === 'string'))];
-      const mapped = mapPmPlan(request.plan.tasks as never, existing, { newTaskId: (i) => `${runId}.pm-${seededId(prng, 't')}-${i + 1}`, allowedPaths: DEMO_PLAN_PATHS, projectRoles });
-      if (!mapped.ok) throw fail('unavailable', `${mapped.reason}: the plan's ${mapped.key} cannot be accepted`);
-      const planRevision = run.planRevision + 1;
-      const taskIds = mapped.items.map((m) => m.taskId);
-      appendCommandEvent(p, runId, 'plan.accepted', { planRevision, taskIds, acceptedFor: 'demo-operator', replanned: mapped.items.filter((m) => m.revises).map((m) => m.taskId), pmPlan: mapped.items }, { revisionStep: planRevision, system: true });
-      return { planRevision, taskIds, simulated: true };
-    },
-
     /** H11 fix round 1 (I3): the owner's own assignment, from Action items, through the same plan rule, recorded as the owner. Simulated. */
     async assign(projectId, runId, request) {
       const p = project(projectId);
       if (!p.state.snapshot.runs[runId]) throw fail('unavailable', `run_not_found: no run ${runId}`);
       return applyDemoDelegation(p, runId, request.planRevision, request.assignments, 'human');
-    },
-
-    /** The demo's replan path for an accepted criteria proposal. Simulated: the reworded criteria are kept for the next read, and a simulated `plan.accepted` moves the plan. */
-    async reviseTaskCriteria(projectId, request) {
-      const p = project(projectId);
-      const r = CriteriaRevisionRequestSchema.parse(request);
-      const t = p.state.snapshot.tasks[r.taskId];
-      if (!t) throw fail('unavailable', `no task ${r.taskId} in this project`);
-      const state = contextState(p, t.runId);
-      // An agent's criteria, as on the server: refused when that call read restricted context, or the demo cannot vouch for what it read.
-      if (r.routeRecordId) {
-        const call = p.reportContexts.get(r.routeRecordId);
-        const servedLabel = call?.contextId ? p.contextLabels.get(call.contextId) : undefined;
-        if (call?.locked) throw fail('unavailable', 'proposal_from_restricted_call: Restricted work is applied by the local runner on this device');
-        if (!call || servedLabel === undefined || !['public', 'internal'].includes(servedLabel)) throw fail('unavailable', 'proposal_from_restricted_context: these criteria came from a call whose context held restricted data');
-      }
-      p.criteria.set(t.taskId, reviseDemoCriteria(state, t, r.expectedPlanRevision, r.criteria));
-      // As the server's plan route: a new plan revision, the task back to planned at its next revision, and `plan.accepted` on the stream. Simulated.
-      const planRevision = state.planRevision + 1;
-      appendCommandEvent(p, t.runId, 'plan.accepted', { planRevision, taskIds: [t.taskId], acceptedFor: 'demo-operator', replanned: [t.taskId] }, { revisionStep: planRevision, system: true });
-      return { planRevision, taskIds: [t.taskId], simulated: true };
     },
 
     async getRunFailures(projectId, runId) {

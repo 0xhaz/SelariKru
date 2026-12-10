@@ -1,4 +1,4 @@
-import { ProjectViewSnapshotSchema } from '@selarikru/view-protocol';
+import { AuthorizedViewCommandSchema, ProjectViewSnapshotSchema, VIEW_SCHEMA_VERSION } from '@selarikru/view-protocol';
 import { describe, expect, it } from 'vitest';
 import { createLiveDataSource, toViewSnapshot, type RawSnapshot } from '../src/index.ts';
 import { DataSourceException } from '@selarikru/view-protocol';
@@ -7,7 +7,7 @@ const T = '2026-11-09T01:00:00.000Z';
 const attempt = (over = {}) => ({ attemptId: 'a1', number: 1, runner: 'r1', fence: 1, outcome: 'running', exitReason: null, location: 'local' as const, activity: null, assignment: { provider: 'anthropic', model: 'sonnet', source: 'role', route: 'cloud' }, startedAt: T, endedAt: null, lastHeartbeatAt: T, ...over });
 const task = (over = {}) => ({ taskId: 't1', runId: 'r', revision: 1, aggregateRevision: 2, status: 'running' as const, placementBlock: null, blockedReason: null, title: 'T', role: 'backend', dependsOn: [], enteredStatusAt: T, latestEvidence: null, attempts: [attempt()], cancel: null, ...over });
 const raw = (over: Partial<RawSnapshot> = {}): RawSnapshot => ({
-  projectId: 'p', cursor: 3, generatedAt: T, modelCatalog: { status: 'none', detail: null, projectDefault: null, providers: [] }, modelAssignments: [], limits: { maxConcurrentTotal: 2 }, runners: [], checks: [], usage: [], clientReports: [],
+  projectId: 'p', cursor: 3, generatedAt: T, modelCatalog: { status: 'none', detail: null, projectDefault: null, providers: [] }, modelAssignments: [], limits: { maxConcurrentTotal: 2 }, runners: [], checks: [], usage: [],
   runs: [{ runId: 'r', lifecycle: 'running', planRevision: 1, pinnedModel: null, latestEvidence: null, criteria: null, evidence: null, reducedScope: null, scopeAssessment: null }],
   tasks: [task()], approvals: [], approvalHistory: [], changeRequests: [], ...over,
 });
@@ -183,57 +183,24 @@ describe('settings and run controls', () => {
   });
 });
 
-describe('route policy', () => {
-  const recording = (answer: Record<string, unknown>, status = 200) => {
-    const calls: { url: string; body: unknown }[] = [];
-    const source = createLiveDataSource({ baseUrl: 'http://x', getToken: async () => 't', fetch: (async (url: string, init: RequestInit) => { calls.push({ url: String(url), body: JSON.parse(String(init.body)) }); return new Response(JSON.stringify(answer), { status }); }) as unknown as typeof fetch });
-    return { source, calls };
-  };
-  const route = {
-    effective: 'ONLY_ON_DEVICE', source: 'lock', runDefault: 'PREFER_IN_CLOUD', override: null, overrideRevision: 0, lock: { label: 'restricted', reason: 'This task reads restricted data.' },
-    suggestion: { mode: 'ONLY_ON_DEVICE', rule: 'restricted', reason: 'Local only, fixed.', locked: true }, lastObserved: null,
-  };
-  const report = {
-    kind: 'route' as const, requestId: 'req-1', stepKind: 'triage' as const, callOverride: null, requestedMode: 'ONLY_ON_DEVICE' as const, observedSource: 'ON_DEVICE' as const, status: 'ok' as const,
-    model: { cloudModel: 'gemini-2.5-flash-lite', sdkVersion: '12.5.0' }, timing: { totalMs: 5, firstOutputMs: null }, validation: 'passed' as const, blockedReason: null,
-  };
-
-  it("carries each task's route and the run default", () => {
-    const v = toViewSnapshot(raw({ runs: [{ ...raw().runs[0]!, routePolicy: { value: 'PREFER_IN_CLOUD', origin: 'onboarding', revision: 0 } }], tasks: [task({ route })] }));
-    expect(v.tasks['t1']!.route).toEqual(route);
-    expect(v.runs['r']!.routePolicy).toEqual({ value: 'PREFER_IN_CLOUD', origin: 'onboarding', revision: 0 });
-    // A server that does not report routes leaves them absent.
-    expect(toViewSnapshot(raw()).tasks['t1']!.route).toBeUndefined();
+describe('snapshot schema v2: no route, route policy or assistant report (T1.4c)', () => {
+  it('states the view schema version from the constant, never a literal', () => {
+    expect(toViewSnapshot(raw()).meta.schemaVersion).toBe(VIEW_SCHEMA_VERSION);
+    expect(VIEW_SCHEMA_VERSION).toBe(2);
   });
 
-  it('the assistant axis reads only inference reports', () => {
-    const v = toViewSnapshot(raw({ clientReports: [{ kind: 'route', payload: { observedSource: 'IN_CLOUD' }, createdAt: T }, { kind: 'inference', payload: { mode: 'ONLY_ON_DEVICE', observedSource: 'on_device' }, createdAt: T }] }));
-    expect(v.assistant).toEqual({ mode: 'ONLY_ON_DEVICE', observedSource: 'on_device' });
+  it('a server that still sends v1 route fields and client reports is read without them, and the snapshot parses', () => {
+    const old = { ...raw({ runs: [{ ...raw().runs[0]!, routePolicy: { value: 'PREFER_IN_CLOUD', origin: 'onboarding', revision: 0 } } as never], tasks: [task({ route: { effective: 'ONLY_ON_DEVICE' } })] }), clientReports: [{ kind: 'inference', payload: { mode: 'ONLY_ON_DEVICE', observedSource: 'on_device' }, createdAt: T }] } as RawSnapshot;
+    const v = toViewSnapshot(old);
+    expect(ProjectViewSnapshotSchema.safeParse(v).success).toBe(true);
+    expect(v.tasks['t1']).not.toHaveProperty('route');
+    expect(v.runs['r']).not.toHaveProperty('routePolicy');
+    expect(v).not.toHaveProperty('assistant');
   });
 
-  it('reads a task route fresh, with its history, and a read it cannot parse is an error, never a guess', async () => {
-    const rec = {
-      recordId: 'rte_1', taskId: 't1', taskRevision: 1, requestId: 'req-1', stepKind: 'triage', callOverride: null, requestedMode: 'ONLY_ON_DEVICE', effectiveMode: 'ONLY_ON_DEVICE', policySource: 'lock', locked: true,
-      observedSource: 'ON_DEVICE', fellBack: false, conformance: 'conforms', requestModeMismatch: false, status: 'ok', model: { cloudModel: 'gemini-2.5-flash-lite', sdkVersion: '12.5.0' }, timing: { totalMs: 5, firstOutputMs: null },
-      validation: 'passed', blockedReason: null, reportedBy: 'browser', trust: 'untrusted', reportedAt: T,
-    };
-    const calls: string[] = [];
-    const answer = (body: unknown) => createLiveDataSource({ baseUrl: 'http://x', getToken: async () => 't', fetch: (async (url: string) => { calls.push(String(url)); return new Response(JSON.stringify(body), { status: 200 }); }) as unknown as typeof fetch });
-    const read = await answer({ taskId: 't1', revision: 1, runId: 'r', route, records: [rec] }).getTaskRoute!('p', 't1');
-    expect(calls[0]).toBe('http://x/v1/projects/p/tasks/t1/route');
-    expect(read.route.lock).toMatchObject({ label: 'restricted' });
-    expect(read.records).toHaveLength(1);
-    await expect(answer({ taskId: 't1', revision: 1, runId: 'r', route: { ...route, effective: 'PREFER_IN_CLOUD' }, records: [] }).getTaskRoute!('p', 't1')).rejects.toBeInstanceOf(DataSourceException);
-  });
-
-  it('reports a route record to the task, and a locked override keeps its refusal name', async () => {
-    const { source, calls } = recording({ reportId: 'rte_t1_req-1', trust: 'untrusted' }, 201);
-    expect(await source.execute({ command: 'route.report', expectedRevision: 0, idempotencyKey: 'k1', args: { projectId: 'p', taskId: 't1', report } })).toMatchObject({ accepted: true, execution: 'applied', operationId: 'rte_t1_req-1' });
-    expect(calls[0]).toEqual({ url: 'http://x/v1/tasks/t1/client-reports', body: report });
-    const refused = recording({ error: { code: 'route_locked_restricted', message: 'locked', details: { label: 'restricted', reason: 'This task reads restricted data.' } } }, 409);
-    expect(await refused.source.execute({ command: 'setting.set', expectedRevision: 0, idempotencyKey: 'k2', args: { projectId: 'p', key: 't1', change: { scope: 'task', field: 'route_override', value: 'ONLY_IN_CLOUD' } } }))
-      .toMatchObject({ accepted: false, rejection: 'route_locked_restricted' });
-    const mismatch = recording({ error: { code: 'replay_mismatch', message: 'different body' } }, 409);
-    expect(await mismatch.source.execute({ command: 'route.report', expectedRevision: 0, idempotencyKey: 'k3', args: { projectId: 'p', taskId: 't1', report } })).toMatchObject({ accepted: false, rejection: 'invalid_command' });
+  it('a route report or a task route override is not a command any more, and a PR description names no agent call', () => {
+    expect(AuthorizedViewCommandSchema.safeParse({ command: 'route.report', expectedRevision: 0, idempotencyKey: 'k1', args: { projectId: 'p', taskId: 't1', report: {} } }).success).toBe(false);
+    expect(AuthorizedViewCommandSchema.safeParse({ command: 'setting.set', expectedRevision: 0, idempotencyKey: 'k2', args: { projectId: 'p', key: 't1', change: { scope: 'task', field: 'route_override', value: 'ONLY_IN_CLOUD' } } }).success).toBe(false);
+    expect(AuthorizedViewCommandSchema.safeParse({ command: 'run.open_pull_request', expectedRevision: 0, idempotencyKey: 'k3', args: { runId: 'r', body: 'x', bodyFrom: { taskId: 't1', routeRecordId: 'req_1' } } }).success).toBe(false);
   });
 });

@@ -1,4 +1,4 @@
-import { ASSIGNMENT_SCOPES, ModelSelectionSchema, RouteRecordReportSchema, RunnerHarnessReportSchema, SettingChangeSchema, TaskSpecSchema } from '@selarikru/domain';
+import { ASSIGNMENT_SCOPES, ModelSelectionSchema, RunnerHarnessReportSchema, SettingChangeSchema, TaskSpecSchema } from '@selarikru/domain';
 import { z } from 'zod';
 import { redactSecrets } from './redact.ts';
 
@@ -77,14 +77,6 @@ export const PlanRevisionRequestSchema = z
     expectedRevision: Revision,
     idempotencyKey: Key.optional(),
     tasks: z.array(PlanTaskSchema).min(1).max(200),
-    /** Set when the revision carries a browser agent's proposal (H5 fix round 4): the task and the route record of the call. The server judges that call's context. */
-    agentProposal: z.object({
-      taskId: z.string().min(1).max(200), routeRecordId: z.string().regex(/^[A-Za-z0-9_-]{1,80}$/),
-      /** H11 fix round 1: `pmPlan` when the revision is a Project Manager plan the owner accepted (its call ran about `taskId`). Default: an agent's criteria. */
-      stepKind: z.enum(['criteria', 'pmPlan']).optional(),
-    }).strict().optional(),
-    /** H11 fix round 3: with a pmPlan agentProposal, the PM's plan as the call produced it. The server re-derives the specs from it and requires them to be `tasks`. */
-    pmPlan: z.unknown().optional(),
   })
   .strict();
 export type PlanRevisionRequest = z.infer<typeof PlanRevisionRequestSchema>;
@@ -175,27 +167,6 @@ export type SettingRequest = z.infer<typeof SettingRequestSchema>;
 /** Asks to cancel a whole run. `expectedPlanRevision` is the run's plan revision as the owner saw it. */
 export const RunCancelRequestSchema = z.object({ expectedPlanRevision: Revision, idempotencyKey: Key }).strict();
 export type RunCancelRequest = z.infer<typeof RunCancelRequestSchema>;
-
-export const INFERENCE_MODES = ['ONLY_ON_DEVICE', 'PREFER_ON_DEVICE', 'ONLY_IN_CLOUD', 'PREFER_IN_CLOUD'] as const;
-export const INFERENCE_SOURCES = ['on_device', 'in_cloud', 'unknown'] as const;
-
-/** What the browser says about its own inference. Stored as `untrusted`; never an input to task state or policy. */
-export const ClientInferenceReportSchema = z
-  .object({
-    kind: z.literal('inference'),
-    mode: z.enum(INFERENCE_MODES),
-    observedSource: z.enum(INFERENCE_SOURCES),
-    model: z.string().max(100).optional(),
-  })
-  .strict();
-export type ClientInferenceReport = z.infer<typeof ClientInferenceReportSchema>;
-
-/**
- * Everything the browser may report about a task: the assistant's inference, or a route record for one AI call (requested and observed route, fallback, model, timing,
- * validation). Both are closed shapes with no field for prompt or output text, stored as `untrusted` and labelled as reported by the browser.
- */
-export const ClientReportSchema = z.discriminatedUnion('kind', [ClientInferenceReportSchema, RouteRecordReportSchema]);
-export type ClientReport = z.infer<typeof ClientReportSchema>;
 
 export const PairingCodeRequestSchema = z.object({ location: z.enum(['local', 'cloud']) }).strict();
 export const PairingCodeResponseSchema = z.object({ pairingCode: z.string(), location: z.enum(['local', 'cloud']), expiresAt: z.string() }).strict();

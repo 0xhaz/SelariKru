@@ -64,11 +64,10 @@ describe('worker names and roles (H11)', () => {
     expect((await save(b.runnerId, { scope: 'runner', field: 'display_name', value: 'Ravi ' })).body.error.code).toBe('name_taken');
   });
 
-  it('the Project Manager\'s name is a run setting, editable before any worker holds the role; web research is off until granted', async () => {
+  it('the Project Manager\'s name is a run setting, editable before any worker holds the role', async () => {
     const r1 = await save(RUN, { scope: 'run', field: 'pm_display_name', value: ' Puan Zara ' });
     expect(r1.status).toBe(200);
     const snap = (await get(h.app, `/v1/projects/${PROJECT}/snapshot`)).body;
     expect(snap.settings.find((s: any) => s.scope === 'run' && s.field === 'pm_display_name')).toMatchObject({ desired: 'Puan Zara' });
-    expect((await save(RUN, { scope: 'run', field: 'web_research', value: true })).status).toBe(200);
   });
 });

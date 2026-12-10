@@ -120,8 +120,6 @@ const store = createProjectionStore({ source: null, projectId: 'proj-1', clock: 
 /** The demo source with `execute` and `openTerminal` spied. Everything else passes through. */
 async function spiedShell(fixtureId: string): Promise<{ store: ProjectionStore; label: string }> {
   const session = (await loadDemoSession(sc.fault ?? null, { codingWorkers: sc.codingWorkers === 'claude_code' ? 'claude_code' : null }))!;
-  // H13 fix round 2: what the (demo) server's checkpoint list holds now, for specs that check nothing restricted is stored there.
-  (window as unknown as { __serverCheckpoints: (p: string) => Promise<unknown> }).__serverCheckpoints = (p) => session.source.listAiCheckpoints?.(p) ?? Promise.resolve([]);
   let refuseFailureLoads = sc.refuseFailureLoads === true;
   window.__allowFailureLoads = () => { refuseFailureLoads = false; };
   let release: () => void = () => undefined;

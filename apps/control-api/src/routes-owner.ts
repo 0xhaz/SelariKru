@@ -1,11 +1,8 @@
-import { createHash } from 'node:crypto';
-import { derivePmPlanSpecs, pmPlanHash } from './pm-plan.ts';
-import { canonicalJson } from '@selarikru/domain';
-import { NO_HARNESS_CATALOG, RoutePolicyModeSchema, isCloudCapable, strongerLabel, effectiveRoutePolicy, routeOutcome, isHandoverReason, availableCatalog, restrictedStoredPayload, restrictedStoredReason, newTaskStateFromSpec, transition, validatePlanRevision, TaskSpecSchema, budgetUsed, type AttemptRecord, type PlanError, type TaskSpec, type TaskStatus } from '@selarikru/domain';
+import { NO_HARNESS_CATALOG, isHandoverReason, availableCatalog, restrictedStoredPayload, restrictedStoredReason, newTaskStateFromSpec, transition, validatePlanRevision, TaskSpecSchema, budgetUsed, type AttemptRecord, type PlanError, type TaskSpec, type TaskStatus } from '@selarikru/domain';
 import { readUsageEntries, schema, withTx, type Executor, type Tx } from '@selarikru/persistence';
 import { evaluate, type Operation } from '@selarikru/policy';
 import {
-  AcceptReducedScopeRequestSchema, ApprovalResolveRequestSchema, ClientReportSchema, CreateRunRequestSchema, ModelAssignmentRequestSchema, PlanRevisionRequestSchema, ReverifyRunRequestSchema, TaskCommandRequestSchema,
+  AcceptReducedScopeRequestSchema, ApprovalResolveRequestSchema, CreateRunRequestSchema, ModelAssignmentRequestSchema, PlanRevisionRequestSchema, ReverifyRunRequestSchema, TaskCommandRequestSchema,
   redactSecrets, type BudgetStatus,
 } from '@selarikru/protocol';
 import { assignmentRevision, closeHandovers, catalogView, loadModelAssignments, loadRecentRunnerReports, loadRunEvidence, validateSelection, acceptanceCovers, assessRunScope, modelOverRunBudget, planCapMicros, leaseHealth, loadAcceptedReducedScope, notDeliveredHash, reducedScopeContext, leaveReviewForPlan, lockBeforeRunRow, lockStaleCandidate, lockPartsForClaims, releaseTaskClaims, retireStaleCandidate, reverifyRun, type AcceptedReducedScope, type ReverifyOutcome, type StaleCandidate } from '@selarikru/workflow';
@@ -16,11 +13,7 @@ import type { AppContext } from './app.ts';
 import { AppError, invalidRequest, staleRevision } from './errors.ts';
 import { assertRunAllowed, onboardingPlanSettings, recordedBudgetCeiling } from './routes-onboarding.ts';
 import { assignmentState, boundedAutonomy, bumpConfigRevision, eventRunFor, loadSettingsView } from './settings.ts';
-import { agentOutputGuard } from './agent-output-guard.ts';
-import { inheritedTaskLabels } from './labels.ts';
-import { loadProjectRouteInputs, loadRouteHistory, loadTaskRoute, taskRouteView } from './route-policy.ts';
 import { skillRunnerWaits } from './skills.ts';
-import { serveBundle } from './brain.ts';
 import {
   bumpStatus, fingerprint, idempotent, loadSpecRow, newId, requireProject, requireRun, requireTaskStatus, writeEvent,
 } from './store.ts';
@@ -241,26 +234,8 @@ export function registerOwnerRoutes(app: FastifyInstance, ctx: AppContext): void
 
     const gate = evaluate({ kind: 'assign_replan_tasks' }, ctx.policy);
     if (gate.decision !== 'allow') throw new AppError(403, 'policy_denied', 'policy does not allow planning', { reason: gate.reason, decision: gate.decision });
-    // A browser agent's criteria: refused when that call read restricted context (or the server cannot vouch for what it read).
-    if (body.agentProposal) {
-      const named = body.agentProposal.taskId;
-      if (body.agentProposal.stepKind === 'pmPlan') {
-        // H11 fix round 1 (I4): a Project Manager plan is a revision of the run. Its call ran about one task of this run; it is judged by that call's record and
-        // served context (H5's guard), like any agent output that leaves the device.
-        const [subject] = await db.select({ runId: schema.taskRevisions.runId }).from(schema.taskRevisions)
-          .where(and(eq(schema.taskRevisions.tenantId, config.tenantId), eq(schema.taskRevisions.projectId, projectId), eq(schema.taskRevisions.taskId, named))).limit(1);
-        if (!subject || subject.runId !== run.runId) throw invalidRequest('the Project Manager call names no task of this run', { reason: 'agent_proposal_task_mismatch' });
-        const rec = await agentOutputGuard(db, { tenantId: config.tenantId, projectId, taskId: named }, body.agentProposal.routeRecordId, 'pmPlan');
-        // Fix round 3: bound to the PM's output, and re-derived here with every check (locks, roles, paths), so a tampered client cannot skip one.
-        if (body.pmPlan === undefined || rec.outputSha256 !== pmPlanHash(body.pmPlan)) throw new AppError(409, 'plan_output_mismatch', 'this is not the plan the Project Manager call produced, so it is not accepted');
-        // The specs are re-derived inside the transaction below, after the scheduler lock (H12 step 0), so a task locked while this request waited is judged locked.
-      } else {
-        // An agent's criteria revise exactly the task whose call proposed them.
-        if (!body.tasks.every((x) => x.taskId === named)) throw invalidRequest('an agent proposal revises only the task whose call proposed it', { reason: 'agent_proposal_task_mismatch' });
-        await agentOutputGuard(db, { tenantId: config.tenantId, projectId, taskId: named }, body.agentProposal.routeRecordId, 'criteria');
-      }
-    }
-
+    // Owner-authored tasks only. v2 removed the agent-sourced inputs (an agent's criteria, a Project Manager plan, bound to a route record; ruling R4): the request
+    // schema is strict, so a body that still names `agentProposal` or `pmPlan` is refused. They return in V4 bound to an agent-step attempt id.
     const extra: PlanError[] = body.tasks.filter((t) => t.tenantId !== config.tenantId).map((t) => ({ kind: 'scope_mismatch', taskId: t.taskId, field: 'projectId' }));
     // A dependent on a merge could never start: the run cannot reach a pull request while it has an unfinished task, so nothing would ever merge.
     for (const t of body.tasks) for (const d of t.dependencies) if (d.condition === 'change_merged') extra.push({ kind: 'unsupported_dependency_condition', taskId: t.taskId, dependsOn: d.taskId, condition: d.condition });
@@ -282,12 +257,6 @@ export function registerOwnerRoutes(app: FastifyInstance, ctx: AppContext): void
         .where(and(eq(schema.runs.tenantId, config.tenantId), eq(schema.runs.projectId, projectId), eq(schema.runs.runId, run.runId))).for('update');
       const current = locked?.planRevision ?? 0;
       if (body.expectedRevision !== current) throw staleRevision(current, 'the plan');
-      // H12 step 0: a Project Manager plan's specs, derived here under the scheduler lock and the run row, from the task routes and locks as they are now.
-      if (body.agentProposal?.stepKind === 'pmPlan') {
-        const planSettings = ctx.planConfig?.(projectId) ?? await onboardingPlanSettings(tx, config.tenantId, projectId, ctx.policy, config.caps.attemptTimeoutSeconds);
-        const derived = await derivePmPlanSpecs(tx, { tenantId: config.tenantId, projectId, runId: run.runId, routeRecordId: body.agentProposal.routeRecordId, plan: body.pmPlan, settings: planSettings });
-        if (canonicalJson(derived) !== canonicalJson(body.tasks)) throw new AppError(409, 'plan_output_mismatch', 'these task specs are not the ones the server derives from the Project Manager\'s plan, so they are not accepted');
-      }
       // The owner narrowed this run's approved paths: a plan cannot bring one back. Refused here, naming the path, rather than blocked later at claim.
       const [narrowed] = await tx.select({ desired: schema.runSettings.desired }).from(schema.runSettings).where(and(eq(schema.runSettings.tenantId, config.tenantId), eq(schema.runSettings.projectId, projectId), eq(schema.runSettings.runId, run.runId), eq(schema.runSettings.field, 'allowed_paths')));
       if (narrowed) {
@@ -377,13 +346,7 @@ export function registerOwnerRoutes(app: FastifyInstance, ctx: AppContext): void
     const result = await withTx(db, async (tx) => {
       // The candidate and the scheduler lock come before the run row `persist` takes: the claim poll holds the scheduler lock and a ready task's status row, then takes the run row.
       const stale = await lockBeforeRunRow(tx, runScope, staleSha);
-      // H12 step 0: one pmPlan record accepts one plan. The same request again gets the first answer; any other use of the record is refused.
-      const once = body.agentProposal?.stepKind === 'pmPlan'
-        ? () => idempotent(tx, { tenantId: config.tenantId, projectId, key: `pm_plan:${body.agentProposal!.routeRecordId}` }, fingerprint(body), persist(tx, stale)).catch((e: unknown) => {
-          if (e instanceof AppError && e.code === 'idempotency_key_conflict') throw new AppError(409, 'route_record_used', 'this Project Manager plan was already accepted once; ask the Project Manager again');
-          throw e;
-        })
-        : persist(tx, stale);
+      const once = persist(tx, stale);
       return body.idempotencyKey === undefined
         ? once()
         : idempotent(tx, { tenantId: config.tenantId, projectId, key: `plan.revise:${run.runId}:${body.idempotencyKey}` }, fingerprint(body), once);
@@ -491,147 +454,6 @@ export function registerOwnerRoutes(app: FastifyInstance, ctx: AppContext): void
     // A cancel means the worker is stopping, so no one should be typing into it.
     for (const attemptId of cancelledAttempts) ctx.control.endForAttempt(attemptId, 'attempt_fenced');
     return reply.code(202).send(result);
-  });
-
-  // ---- client-reported metadata (untrusted) -------------------------------------------------------------------
-  app.post('/v1/tasks/:id/client-reports', auth, async (req, reply) => {
-    const uid = ownerOf(req);
-    const body = parseBody(ClientReportSchema, req.body);
-    const row = await requireTaskStatus(db, config.tenantId, idParam(req));
-    if (body.kind === 'route') {
-      // One served context backs one call (H5 fix round 5): a second call naming it is refused, so one clean read cannot vouch for many outputs.
-      if (body.contextId !== undefined) {
-        const [other] = await db.select({ id: schema.clientReports.reportId }).from(schema.clientReports).where(and(
-          eq(schema.clientReports.tenantId, config.tenantId), eq(schema.clientReports.kind, 'route'), sql`${schema.clientReports.payload} ->> 'contextId' = ${body.contextId}`,
-          sql`${schema.clientReports.payload} ->> 'requestId' <> ${body.requestId}`)).limit(1);
-        if (other) throw new AppError(409, 'context_id_reused', 'this context was already named by another call; read the context again for each call');
-      }
-      // A route record for one AI call. The server works out the effective route, the fallback and whether the source conforms from its own rows; the browser's
-      // report supplies only what it observed. Metadata only: the shape has no field for prompt or output text. One request id is one record, and one event.
-      // Collision-proof: a digest over the task id and the request id, separated by a byte neither alphabet allows.
-      const reportId = `rte_${createHash('sha256').update(`${row.taskId}\u0000${body.requestId}`).digest('hex').slice(0, 40)}`;
-      let created = false;
-      const result = await withTx(db, async (tx) => {
-        try {
-          // The same request id with the same body replays the first answer; with a different body it is refused, so a record cannot be rewritten by a retry.
-          return await idempotent(tx, { tenantId: config.tenantId, projectId: row.projectId, key: `route_report:${reportId}` }, fingerprint(body), async () => {
-            // The status row first, shared: its revision is the one the event carries, and no writer can move it before the event is appended.
-            const [status] = await tx.select({ rowRevision: schema.taskStatus.rowRevision }).from(schema.taskStatus)
-              .where(and(eq(schema.taskStatus.tenantId, config.tenantId), eq(schema.taskStatus.projectId, row.projectId), eq(schema.taskStatus.taskId, row.taskId))).for('share');
-            const task = await loadTaskRoute(tx, config.tenantId, row.projectId, row.taskId, config.nanoInputBudgetChars);
-            if (!task || !status) throw new AppError(404, 'task_not_found', 'no such task');
-            const effective = effectiveRoutePolicy({ call: body.callOverride, task: task.route.override, run: task.route.runDefault, lock: task.lock });
-            const ran = body.status !== 'blocked' && body.status !== 'error';
-            // H11 fix round 1: the browser can only make a record stricter. A call that read restricted input the server cannot see (the Project Manager's
-            // restricted history on the device) is recorded locked, so nothing it produced leaves the device.
-            const locked = task.lock !== null || body.inputLabel === 'restricted' || body.inputLabel === 'secret';
-            const outcome = routeOutcome(effective.mode, ran ? body.observedSource : 'UNKNOWN', body.requestedMode, locked);
-            const payload = {
-              requestId: body.requestId, taskRevision: task.revision, stepKind: body.stepKind, callOverride: body.callOverride, requestedMode: body.requestedMode,
-              effectiveMode: effective.mode, policySource: effective.source, locked, observedSource: body.observedSource,
-              fellBack: ran ? outcome.fellBack : null, conformance: outcome.conformance, requestModeMismatch: outcome.requestModeMismatch,
-              status: body.status, model: body.model, timing: { totalMs: Math.round(body.timing.totalMs), firstOutputMs: body.timing.firstOutputMs === null ? null : Math.round(body.timing.firstOutputMs) },
-              validation: body.validation, blockedReason: body.blockedReason, ...(body.outputSha256 !== undefined ? { outputSha256: body.outputSha256 } : {}), ...(body.contextId !== undefined ? { contextId: body.contextId } : {}),
-              ...(body.inputLabel !== undefined ? { inputLabel: body.inputLabel } : {}), ...(body.planRevision !== undefined ? { planRevision: body.planRevision } : {}),
-              // H12: a call that continued a paused step says how; the fallback above is still the server's own judgement.
-              ...(body.resumed !== undefined ? { resumed: body.resumed } : {}), ...(body.checkpointId !== undefined ? { checkpointId: body.checkpointId } : {}),
-            };
-            const [inserted] = await tx.insert(schema.clientReports).values({
-              tenantId: config.tenantId, projectId: row.projectId, reportId, subjectKind: 'task', subjectId: row.taskId, kind: 'route', trust: 'untrusted', payload, reportedBy: uid,
-            }).returning({ createdAt: schema.clientReports.createdAt });
-            const record = { ...payload, recordId: reportId, taskId: row.taskId, reportedBy: 'browser', trust: 'untrusted', reportedAt: inserted!.createdAt.toISOString() };
-            await writeEvent(tx, now(), { projectId: row.projectId, runId: task.runId, taskId: row.taskId, aggregateRevision: status.rowRevision, type: 'inference.reported', actor: { kind: 'human', id: uid }, payload: { revision: task.revision, record } });
-            created = true;
-            return { reportId };
-          });
-        } catch (e) {
-          if (e instanceof AppError && e.code === 'idempotency_key_conflict') throw new AppError(409, 'replay_mismatch', 'this request id was already reported with a different body; the first record stands');
-          throw e;
-        }
-      });
-      return reply.code(created ? 201 : 200).send({ reportId: result.reportId, trust: 'untrusted', reportedBy: 'browser' });
-    }
-    const reportId = newId('rpt');
-    await db.insert(schema.clientReports).values({
-      tenantId: config.tenantId, projectId: row.projectId, reportId, subjectKind: 'task', subjectId: row.taskId, kind: body.kind,
-      trust: 'untrusted',
-      payload: { mode: body.mode, observedSource: body.observedSource, ...(body.model !== undefined ? { model: redactSecrets(body.model) } : {}) },
-      reportedBy: uid,
-    });
-    return reply.code(201).send({ reportId, trust: 'untrusted' });
-  });
-
-  // The task's route policy as the browser adapter reads it, and where its AI calls actually ran, newest first. Metadata only.
-  app.get('/v1/projects/:id/tasks/:taskId/route', auth, async (req) => {
-    ownerOf(req);
-    const { id: projectId, taskId } = req.params as { id: string; taskId: string };
-    await requireProject(db, config.tenantId, projectId);
-    const task = await loadTaskRoute(db, config.tenantId, projectId, taskId, config.nanoInputBudgetChars);
-    if (!task) throw new AppError(404, 'task_not_found', 'no such task');
-    return { taskId, revision: task.revision, runId: task.runId, route: task.route, records: await loadRouteHistory(db, config.tenantId, projectId, taskId) };
-  });
-
-  // What a task's browser agents read (H4): the task's words, paths and label, and the context bundle for one destination. The destination must be one the task's
-  // route allows, read fresh here with this call's override: `cloud` is refused when the lock, a device-only route or no route at all keeps the task on the device.
-  // A cloud bundle leaves out restricted and secret content; a local one may carry it and is not streamable. The spec is for the replan path. Owner only; nothing
-  // is recorded.
-  /** The checks both context reads share: the destination against the fresh route with this call's override, then the spec. Reads the route inputs once. */
-  async function agentContext(req: FastifyRequest) {
-    ownerOf(req);
-    const { id: projectId, taskId } = req.params as { id: string; taskId: string };
-    const query = (req.query ?? {}) as { destination?: unknown; callOverride?: unknown };
-    const destination = query.destination;
-    if (destination !== 'local' && destination !== 'cloud') throw invalidRequest('destination must be local or cloud');
-    const call = query.callOverride === undefined ? null : RoutePolicyModeSchema.safeParse(query.callOverride);
-    if (call !== null && !call.success) throw invalidRequest('callOverride must be a route mode');
-    await requireProject(db, config.tenantId, projectId);
-    const task = await loadTaskRoute(db, config.tenantId, projectId, taskId, config.nanoInputBudgetChars);
-    if (!task) throw new AppError(404, 'task_not_found', 'no such task');
-    // An unreadable spec has nothing an agent may read: refused rather than guessed.
-    if (!task.spec) throw new AppError(409, 'task_spec_unreadable', 'the task spec cannot be read');
-    const spec = task.spec;
-    const mode = effectiveRoutePolicy({ call: call?.data ?? null, task: task.route.override, run: task.route.runDefault, lock: task.lock }).mode;
-    if (destination === 'cloud' && (mode === null || !isCloudCapable(mode))) {
-      throw new AppError(409, 'context_destination_refused', 'this task\'s route keeps its AI steps on the device, so no cloud context is served', { effective: mode, locked: task.lock !== null });
-    }
-    const bundle = await serveBundle(db, { tenantId: config.tenantId, projectId, spec, destination, streamable: destination === 'cloud' });
-    // The browser apply path is gone (T1.4b), so the server has no change it can show here: the steps that read one are not offered.
-    return { projectId, taskId, task, spec, destination, bundle };
-  }
-
-  app.get('/v1/projects/:id/tasks/:taskId/context', auth, async (req) => {
-    const { projectId, taskId, task, spec, destination, bundle } = await agentContext(req);
-    const classification = task.labels.reduce<string>((acc, l) => strongerLabel(acc, l), 'public');
-    // H5 fix rounds 4 and 5: a GET that records, on purpose. What this context holds is kept under the id the browser sends and later reports with its route record:
-    // ids and a label only, pruned after 7 days (`pruneAgentContexts`). An agent criteria revision, a PM plan or delegation and an agent PR body are
-    // judged by it, whatever the browser says about its own lock. No id: nothing recorded, and nothing it led to is accepted. An id already recorded for another task,
-    // destination or revision is refused, and reading it again only ever keeps the stronger label, so a clean read cannot launder a restricted one.
-    const contextId = (req.query as { contextId?: unknown }).contextId;
-    if (contextId !== undefined) {
-      if (typeof contextId !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(contextId)) throw invalidRequest('contextId must be a plain id');
-      const served = strongerLabel(classification, bundle.claims.length === 0 ? 'public' : (bundle.contentLabel ?? 'restricted'));
-      const inserted = await db.insert(schema.agentContexts).values({ tenantId: config.tenantId, projectId, contextId, taskId, revision: task.revision, destination, contentLabel: served, servedAt: now() }).onConflictDoNothing().returning({ id: schema.agentContexts.contextId });
-      if (inserted.length === 0) {
-        const where = and(eq(schema.agentContexts.tenantId, config.tenantId), eq(schema.agentContexts.projectId, projectId), eq(schema.agentContexts.contextId, contextId));
-        const [prior] = await db.select().from(schema.agentContexts).where(where);
-        if (!prior || prior.taskId !== taskId || prior.destination !== destination || prior.revision !== task.revision) throw new AppError(409, 'context_id_reused', 'this context id was already used for another task, destination or revision; use a new one');
-        const stronger = strongerLabel(prior.contentLabel, served);
-        if (stronger !== prior.contentLabel) await db.update(schema.agentContexts).set({ contentLabel: stronger }).where(and(where, eq(schema.agentContexts.contentLabel, prior.contentLabel)));
-      }
-    }
-    const [run] = await db.select({ planRevision: schema.runs.planRevision }).from(schema.runs).where(and(eq(schema.runs.tenantId, config.tenantId), eq(schema.runs.runId, task.runId)));
-    return {
-      taskId, revision: task.revision, runId: task.runId, planRevision: run?.planRevision ?? 0, destination,
-      task: { title: spec.title, description: spec.description ?? null, criteria: (spec.criteria ?? []).map((c) => ({ id: c.id, text: c.text })), allowedPaths: [...spec.allowedPaths], classification },
-      bundle, change: null, spec, simulated: false,
-    };
-  });
-
-  // The same read, as counts only: what a step's suggestion and the offered actions need, without sending the task's text or bundle to the tab.
-  app.get('/v1/projects/:id/tasks/:taskId/context-size', auth, async (req) => {
-    const { taskId, spec, destination, bundle } = await agentContext(req);
-    const inputChars = spec.title.length + (spec.description?.length ?? 0) + (spec.criteria ?? []).reduce((n, c) => n + c.text.length, 0) + bundle.claims.reduce((n, c) => n + c.text.length + c.heading.length, 0);
-    return { taskId, destination, hasChange: false, inputChars };
   });
 
   // ---- approvals ---------------------------------------------------------------------------------------------
@@ -834,9 +656,6 @@ export function registerOwnerRoutes(app: FastifyInstance, ctx: AppContext): void
         const resolved = await tx.select().from(schema.approvals)
           .where(and(scope(schema.approvals), inArray(schema.approvals.outcome, ['granted', 'denied', 'expired', 'superseded'])))
           .orderBy(sql`${schema.approvals.resolvedAt} DESC NULLS LAST`, desc(schema.approvals.createdAt)).limit(APPROVAL_HISTORY_LIMIT);
-        // The assistant's own inference reports. Route records are per task, read below.
-        const reports = await tx.select().from(schema.clientReports).where(and(scope(schema.clientReports), eq(schema.clientReports.kind, 'inference'))).orderBy(desc(schema.clientReports.createdAt)).limit(50);
-        const routeInputs = await loadProjectRouteInputs(tx, config.tenantId, projectId);
         const changes = await tx.select().from(schema.changeRequests).where(scope(schema.changeRequests));
         // A rebuild for a moved main retires the pull request's candidate first, so this is true from the moment the rebuild starts. Read from candidates, not the evidence report: a run with no requirement ids has none.
         const retiredForMain = await tx.execute(sql`SELECT run_id, sha, updated_at FROM candidates WHERE tenant_id = ${config.tenantId} AND project_id = ${projectId} AND status = 'invalidated' AND reason = 'base_changed' AND sha IS NOT NULL`);
@@ -899,8 +718,6 @@ export function registerOwnerRoutes(app: FastifyInstance, ctx: AppContext): void
         }))].sort();
 
         const specOf = (taskId: string, revision: number) => revisions.find((r) => r.taskId === taskId && r.revision === revision);
-        // What each task inherits from its predecessors, as the claim judges it: a task downstream of restricted work shows the same lock it routes by.
-        const inheritedByTask = await inheritedTaskLabels(tx, config.tenantId, projectId, statuses.map((s) => { const parsed = TaskSpecSchema.safeParse(specOf(s.taskId, s.currentRevision)?.spec); return parsed.success ? parsed.data : null; }));
         // Derived on read, never recorded: tasks waiting for a runner that can deliver their knowledge packs.
         const skillWaits = await skillRunnerWaits(tx, config.tenantId, projectId, statuses.map((s) => ({ taskId: s.taskId, status: s.status, spec: specOf(s.taskId, s.currentRevision)?.spec })), at);
         // What a budget stop left undelivered, so the owner can read it before accepting. A spec that no longer parses leaves it null: unknown, never empty.
@@ -975,8 +792,6 @@ export function registerOwnerRoutes(app: FastifyInstance, ctx: AppContext): void
             /** The effective policy the run works within, each value labelled configured, recommended or unresolved. */
             policy: boundedAutonomy({ run: r, planPaths: pathsOf(r.runId), settings: settingsView.settings, policy: ctx.policy, caps: config.caps, recordedCeilingUsd: ceiling }),
             humanInterventions: attempts.filter((a) => a.humanIntervenedAt !== null && specOf(a.taskId, a.revision)?.runId === r.runId).map((a) => ({ attemptId: a.attemptId, taskId: a.taskId, at: a.humanIntervenedAt!.toISOString() })),
-            /** The run's default route policy for its tasks' AI steps: saved, else the onboarding choice, else unset. */
-            routePolicy: routeInputs.runDefaults.get(r.runId) ?? { value: null, origin: 'unset', revision: 0 },
           })),
           tasks: statuses.map((s) => {
             const spec = specOf(s.taskId, s.currentRevision);
@@ -1002,15 +817,6 @@ export function registerOwnerRoutes(app: FastifyInstance, ctx: AppContext): void
               delegation: (() => {
                 const d = delegations.find((x) => x.taskId === s.taskId && x.revision === s.currentRevision);
                 return d ? { workerId: d.workerId, planRevision: d.planRevision, actor: d.actorKind === 'agent' ? 'agent' : 'human', at: d.assignedAt.toISOString() } : null;
-              })(),
-              /** Where the task's AI steps run: the effective policy and its source, the data lock, the suggestion, and the last source the browser reported. */
-              route: (() => {
-                const parsed = TaskSpecSchema.safeParse(spec?.spec);
-                return taskRouteView({
-                  spec: parsed.success ? parsed.data : null, projectLabel: routeInputs.projectLabel, brainLabels: routeInputs.brainLabels.get(s.taskId) ?? [],
-                  runDefault: spec ? routeInputs.runDefaults.get(spec.runId)?.value ?? null : null, override: routeInputs.overrides.get(s.taskId),
-                  lastObserved: routeInputs.lastObserved.get(s.taskId) ?? null, nanoBudgetChars: config.nanoInputBudgetChars, inherited: inheritedByTask.get(s.taskId) ?? [],
-                });
               })(),
               attempts: attempts.filter((a) => a.taskId === s.taskId && a.revision === s.currentRevision).map((a) => ({
                 attemptId: a.attemptId, number: a.attemptNumber, runner: a.runner, fence: a.leaseFence, outcome: a.outcome, exitReason: a.exitReason === null || a.streamable ? a.exitReason : restrictedStoredReason(a.exitReason),
@@ -1071,9 +877,6 @@ export function registerOwnerRoutes(app: FastifyInstance, ctx: AppContext): void
               if (liveTasks.length === parts.size && liveTasks.every((k) => parts.has(k))) return null;
               return at(planAccepted.find((e) => e['run_id'] === c.runId)?.['occurred_at'] ?? own['updated_at']);
             })(),
-          })),
-          clientReports: reports.map((r) => ({
-            reportId: r.reportId, subjectKind: r.subjectKind, subjectId: r.subjectId, kind: r.kind, trust: r.trust, payload: r.payload, createdAt: r.createdAt.toISOString(),
           })),
         };
       },

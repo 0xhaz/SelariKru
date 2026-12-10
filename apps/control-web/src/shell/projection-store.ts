@@ -214,21 +214,10 @@ export function createProjectionStore(options: { source: EngineeringDataSource |
       } : null,
       projectId,
       owner: source ? {
-        ...(source.reviseTaskCriteria ? { reviseTaskCriteria: source.reviseTaskCriteria.bind(source) } : {}),
-        ...(source.getTaskContextSize ? { getTaskContextSize: source.getTaskContextSize.bind(source) } : {}),
-        // H11: a delegation, sent only while the session is live, as a command is.
-        ...(source.delegate ? { delegate: async (p: string, runId: string, request: Parameters<NonNullable<EngineeringDataSource['delegate']>>[2]) => {
-          if (connectionOf(get()) !== 'live') throw new CommandNotSent();
-          return source.delegate!(p, runId, request);
-        } } : {}),
-        // H11 fix round 1: the owner's own assignment (Action items) and accepting a plan, sent only while live.
+        // H11 fix round 1: the owner's own assignment (Action items), sent only while live, as a command is.
         ...(source.assign ? { assign: async (p: string, runId: string, request: Parameters<NonNullable<EngineeringDataSource['assign']>>[2]) => {
           if (connectionOf(get()) !== 'live') throw new CommandNotSent();
           return source.assign!(p, runId, request);
-        } } : {}),
-        ...(source.acceptPmPlan ? { acceptPmPlan: async (p: string, runId: string, request: Parameters<NonNullable<EngineeringDataSource['acceptPmPlan']>>[2]) => {
-          if (connectionOf(get()) !== 'live') throw new CommandNotSent();
-          return source.acceptPmPlan!(p, runId, request);
         } } : {}),
       } : null,
       stack: source?.getStack && source.stackAction ? {

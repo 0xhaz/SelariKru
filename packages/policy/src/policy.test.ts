@@ -1,19 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyApproval, applyProposedClassification, checkReservation, checkWithinLimit, deriveClassification,
-  evaluate, FIREBASE_CLOUD_ROUTE, isDestinationGranted, parsePolicy, resolveInferenceMode, strongest, type Policy,
+  evaluate, isDestinationGranted, parsePolicy, strongest, type Policy,
 } from './index.ts';
 import { loadDefaultPolicy } from './load.ts';
 import * as barrel from './index.ts';
 
 const base = loadDefaultPolicy();
-const cloudPolicy = (over: Partial<Policy> = {}): Policy => ({
-  ...base,
-  preferredMode: 'PREFER_ON_DEVICE',
-  selectedSources: ['a', 'b'],
-  destinations: [{ destination: FIREBASE_CLOUD_ROUTE, purpose: 'inference', classifications: ['public', 'internal'] }],
-  ...over,
-});
 
 describe('classification', () => {
   it('derived content inherits strongest classification', () => {
@@ -31,66 +24,6 @@ describe('classification', () => {
   it('model cannot lower classification', () => {
     expect(applyProposedClassification('restricted', 'public')).toMatchObject({ label: 'restricted', loweringIgnored: true });
     expect(applyProposedClassification('internal', 'restricted').label).toBe('restricted');
-  });
-});
-
-describe('resolveInferenceMode', () => {
-  it('restricted source only ever yields ONLY_ON_DEVICE', () => {
-    for (const preferredMode of ['ONLY_ON_DEVICE', 'PREFER_ON_DEVICE', 'ONLY_IN_CLOUD', 'PREFER_IN_CLOUD'] as const) {
-      const r = resolveInferenceMode(
-        [{ id: 'a', classification: 'public' }, { id: 'b', classification: 'restricted' }],
-        cloudPolicy({ preferredMode }),
-      );
-      expect(r).toMatchObject({ blocked: false, mode: 'ONLY_ON_DEVICE', allowFallback: false });
-    }
-  });
-  it('secret, empty and unclassified sources block', () => {
-    const p = cloudPolicy();
-    expect(resolveInferenceMode([{ id: 'a', classification: 'secret' }], p)).toMatchObject({ blocked: true });
-    expect(resolveInferenceMode([], p)).toMatchObject({ blocked: true, reason: 'no_sources' });
-    expect(resolveInferenceMode([{ id: 'a' }], p)).toMatchObject({ blocked: true, reason: 'unclassified_source' });
-    expect(resolveInferenceMode([{ id: 'a', classification: 'public' }], undefined)).toMatchObject({ blocked: true });
-  });
-  it('missing destination → blocked or no fallback, not cloud', () => {
-    const p = cloudPolicy({ destinations: [] });
-    const src = [{ id: 'a', classification: 'public' as const }];
-    expect(resolveInferenceMode(src, { ...p, preferredMode: 'ONLY_IN_CLOUD' })).toMatchObject({ blocked: true });
-    expect(resolveInferenceMode(src, { ...p, preferredMode: 'PREFER_IN_CLOUD' })).toMatchObject({ blocked: true });
-    expect(resolveInferenceMode(src, p)).toMatchObject({ blocked: false, mode: 'PREFER_ON_DEVICE', allowFallback: false });
-  });
-  it('PREFER_ON_DEVICE fallback only when cloud approved for all sources', () => {
-    const p = cloudPolicy();
-    const ok = [{ id: 'a', classification: 'public' as const }, { id: 'b', classification: 'internal' as const }];
-    expect(resolveInferenceMode(ok, p)).toMatchObject({ allowFallback: true });
-    expect(resolveInferenceMode([...ok, { id: 'zz', classification: 'public' }], p)).toMatchObject({ allowFallback: false });
-  });
-  it('cloud modes work when approved', () => {
-    const src = [{ id: 'a', classification: 'internal' as const }];
-    expect(resolveInferenceMode(src, cloudPolicy({ preferredMode: 'ONLY_IN_CLOUD' }))).toMatchObject({ mode: 'ONLY_IN_CLOUD', allowFallback: false });
-    expect(resolveInferenceMode(src, cloudPolicy({ preferredMode: 'PREFER_IN_CLOUD' }))).toMatchObject({ mode: 'PREFER_IN_CLOUD', policyVersion: base.policyVersion });
-  });
-  it('invalid mode blocks', () => {
-    expect(resolveInferenceMode([{ id: 'a', classification: 'public' }], cloudPolicy({ preferredMode: 'WAT' as never }))).toMatchObject({ blocked: true, reason: 'invalid_mode' });
-  });
-  it('cloud worker grant does not imply inference grant', () => {
-    const p = cloudPolicy({ destinations: [{ destination: FIREBASE_CLOUD_ROUTE, purpose: 'execution', classifications: ['public', 'internal'] }], preferredMode: 'ONLY_IN_CLOUD' });
-    expect(resolveInferenceMode([{ id: 'a', classification: 'public' }], p)).toMatchObject({ blocked: true });
-  });
-  it('a grant that lists restricted still cannot route to cloud', () => {
-    const p = cloudPolicy({ destinations: [{ destination: FIREBASE_CLOUD_ROUTE, purpose: 'inference', classifications: ['restricted'] }] });
-    expect(resolveInferenceMode([{ id: 'a', classification: 'restricted' }], p)).toMatchObject({ mode: 'ONLY_ON_DEVICE' });
-  });
-  it("a task's effective route policy replaces the policy's preferred mode, and never relaxes the data rule", () => {
-    const src = [{ id: 'a', classification: 'internal' as const }];
-    const p = cloudPolicy({ preferredMode: 'ONLY_ON_DEVICE' });
-    expect(resolveInferenceMode(src, p, 'ONLY_IN_CLOUD')).toMatchObject({ blocked: false, mode: 'ONLY_IN_CLOUD' });
-    expect(resolveInferenceMode(src, cloudPolicy({ preferredMode: 'ONLY_IN_CLOUD' }), 'ONLY_ON_DEVICE')).toMatchObject({ mode: 'ONLY_ON_DEVICE', allowFallback: false });
-    // Restricted stays on the device whatever the route policy asks.
-    expect(resolveInferenceMode([{ id: 'a', classification: 'restricted' }], p, 'ONLY_IN_CLOUD')).toMatchObject({ mode: 'ONLY_ON_DEVICE', allowFallback: false });
-    // A cloud mode still needs the cloud grant.
-    expect(resolveInferenceMode(src, { ...base, selectedSources: ['a'] }, 'PREFER_IN_CLOUD')).toMatchObject({ blocked: true, reason: 'missing_destination:firebase_cloud_inference' });
-    // An explicit null means the route policy is unset: blocked, never the policy's default.
-    expect(resolveInferenceMode(src, p, null)).toMatchObject({ blocked: true, reason: 'route_policy_unset' });
   });
 });
 

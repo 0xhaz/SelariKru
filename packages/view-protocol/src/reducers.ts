@@ -1,4 +1,4 @@
-import { ASSIGNMENT_SOURCES, EVENT_TYPES, RouteRecordSchema, RUN_STATUSES, type EventType, type RunStatus, type TaskStatus } from '@selarikru/domain';
+import { ASSIGNMENT_SOURCES, EVENT_TYPES, RUN_STATUSES, type EventType, type RunStatus, type TaskStatus } from '@selarikru/domain';
 import { cursorToSequence, sequenceToCursor } from './common.ts';
 import type { ProjectViewEvent } from './events.ts';
 import {
@@ -171,12 +171,8 @@ function projectTask(snap: ProjectViewSnapshot, e: ProjectViewEvent): Projected 
   if (hinted !== null && hinted > existing.revision) return needs('unknown_revision');
   if (hinted !== null && hinted < existing.revision) return null;
   if (e.aggregateRevision < existing.aggregateRevision) return null;
-  // Where an AI call ran is a fact about the task whatever its status: a finished task can still have had a step run on it.
-  if (e.type === 'inference.reported') {
-    const record = RouteRecordSchema.safeParse(p['record']);
-    if (!record.success || !existing.route || record.data.taskId !== existing.taskId) return null;
-    return { ...snap, tasks: put(snap.tasks, existing.taskId, { ...existing, route: { ...existing.route, lastObserved: record.data } }) };
-  }
+  // Legacy (v1, removed client reports): where one AI call ran. Nothing emits it now; a v1 event, with whatever step kind its record names, folds as a no-op.
+  if (e.type === 'inference.reported') return null;
   if (TERMINAL.includes(existing.status)) {
     // The task takes no more events, but an approval decision is still a fact about the approval (and frees the worker waiting on it).
     if (e.type === 'approval.granted' || e.type === 'approval.denied') {

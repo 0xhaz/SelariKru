@@ -12,11 +12,6 @@ const REFUSAL: Readonly<Record<string, string>> = {
   retry_limit_reached: 'That task has no attempt left.',
   duplicate_task: 'The task was named twice.',
   outside_plan_field: 'It named something the accepted plan does not cover (a path, a budget or a role).',
-  delegation_output_mismatch: 'These are not the assignments the Project Manager\'s call produced, so they are not applied.',
-  plan_revision_changed: 'The plan changed since the Project Manager proposed this. Ask it again.',
-  route_record_used: 'This proposal was already used once. Ask the Project Manager again.',
-  proposal_from_restricted_call: 'This came from a call that read restricted data, so it stays on this device and is not applied.',
-  proposal_from_restricted_context: 'This came from a call whose context held restricted data, so it stays on this device and is not applied.',
 };
 
 /** A refusal in plain words. `name` is the worker's label, for the refusals that need one. */

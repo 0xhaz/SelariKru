@@ -22,8 +22,8 @@ export interface RejectionView {
   readonly changed: boolean;
 }
 
-/** Every rejection code except `route_locked_restricted`, which T1.4c removes from the protocol; until then it reads as `not_allowed`. */
-const REJECTION: Readonly<Record<Exclude<NonNullable<CommandReceipt['rejection']>, 'route_locked_restricted'>, RejectionView>> = {
+/** Every rejection code, in words. */
+const REJECTION: Readonly<Record<NonNullable<CommandReceipt['rejection']>, RejectionView>> = {
   stale_revision: { text: 'This request changed; review the updated details. Nothing was decided.', changed: true },
   scope_mismatch: { text: 'This request changed; review the updated details. Nothing was decided.', changed: true },
   approval_expired: { text: 'This request expired while you were deciding, so it was not granted. It can only be denied now.', changed: true },

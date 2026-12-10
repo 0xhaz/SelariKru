@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ClientReportSchema, ERROR_CODES, HeartbeatRequestSchema, PlanRevisionRequestSchema, ResultRequestSchema, SettingRequestSchema } from './index.ts';
+import { ERROR_CODES, HeartbeatRequestSchema, PlanRevisionRequestSchema, ResultRequestSchema, SettingRequestSchema } from './index.ts';
 
 const CANARY = 'sk_live_CANARY0123456789abcdefXYZ';
 const spec = (over: Record<string, unknown> = {}) => ({
@@ -85,22 +85,22 @@ describe('runner result fields', () => {
   });
 });
 
-describe('route policy requests', () => {
-  const route = {
-    kind: 'route', requestId: 'req-1', stepKind: 'patch', callOverride: 'ONLY_IN_CLOUD', requestedMode: 'ONLY_ON_DEVICE', observedSource: 'ON_DEVICE', status: 'ok',
-    model: { cloudModel: 'gemini-2.5-flash-lite', sdkVersion: '12.5.0' }, timing: { totalMs: 10, firstOutputMs: null }, validation: 'passed', blockedReason: null,
-  };
-  it('a client report is the assistant inference report or a route record, each closed', () => {
-    expect(ClientReportSchema.safeParse({ kind: 'inference', mode: 'ONLY_ON_DEVICE', observedSource: 'on_device' }).success).toBe(true);
-    expect(ClientReportSchema.safeParse(route).success).toBe(true);
-    expect(ClientReportSchema.safeParse({ ...route, text: 'the prompt' }).success).toBe(false);
-    expect(ClientReportSchema.safeParse({ ...route, kind: 'other' }).success).toBe(false);
+describe('v2: no route policy, client reports or agent-sourced plan input', () => {
+  it('a settings request naming a removed route or web-research field is refused, not stored', () => {
+    expect(SettingRequestSchema.safeParse({ key: 'run_1', change: { scope: 'run', field: 'route_policy', value: 'PREFER_ON_DEVICE' }, expectedRevision: 0, idempotencyKey: 'k1' }).success).toBe(false);
+    expect(SettingRequestSchema.safeParse({ key: 't1', change: { scope: 'task', field: 'route_override', value: null }, expectedRevision: 1, idempotencyKey: 'k2' }).success).toBe(false);
+    expect(SettingRequestSchema.safeParse({ key: 'run_1', change: { scope: 'run', field: 'web_research', value: true }, expectedRevision: 0, idempotencyKey: 'k3' }).success).toBe(false);
   });
-  it('the run default and the task override go through the settings request', () => {
-    expect(SettingRequestSchema.safeParse({ key: 'run_1', change: { scope: 'run', field: 'route_policy', value: 'PREFER_ON_DEVICE' }, expectedRevision: 0, idempotencyKey: 'k1' }).success).toBe(true);
-    expect(SettingRequestSchema.safeParse({ key: 't1', change: { scope: 'task', field: 'route_override', value: null }, expectedRevision: 1, idempotencyKey: 'k2' }).success).toBe(true);
+  it('a plan revision carries owner-authored tasks only: an agent proposal or a PM plan output is refused by the schema', () => {
+    const owner = { expectedRevision: 0, tasks: [spec()] };
+    expect(PlanRevisionRequestSchema.safeParse(owner).success).toBe(true);
+    for (const extra of [{ agentProposal: { taskId: 't1', routeRecordId: 'rec_1' } }, { agentProposal: { taskId: 't1', routeRecordId: 'rec_1', stepKind: 'pmPlan' }, pmPlan: { tasks: [] } }, { pmPlan: { tasks: [] } }]) {
+      const r = PlanRevisionRequestSchema.safeParse({ ...owner, ...extra });
+      expect(r.success).toBe(false);
+      if (!r.success) expect(r.error.issues.some((i) => i.code === 'unrecognized_keys')).toBe(true);
+    }
   });
-  it('the lock refusal has its own code', () => {
-    expect(ERROR_CODES).toContain('route_locked_restricted');
+  it('the route lock refusal code is gone', () => {
+    expect(ERROR_CODES).not.toContain('route_locked_restricted');
   });
 });

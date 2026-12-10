@@ -76,6 +76,23 @@ describe('v1 data from the removed apply path still parses and projects (ruling 
   });
 });
 
+describe('v1 client-report events still parse and fold (rulings R3, R8)', () => {
+  it('a v1 `inference.reported` event, whatever step kind its record names (removed ones included), is a valid event and folds as a no-op', () => {
+    const start = base();
+    const ready = applyEvent(start, nx(start, 'task.ready', 1)) as { outcome: 'applied'; state: ProjectionState };
+    for (const [i, stepKind] of ['patch', 'pmVerify', 'pmVerifyNoWeb', 'pmResearch', 'pmBrief'].entries()) {
+      const record = { recordId: `rte_${i}`, taskId: 't1', taskRevision: 1, requestId: `req_${i}`, stepKind, effectiveMode: 'ONLY_IN_CLOUD', observedSource: 'IN_CLOUD', status: 'ok', reportedBy: 'browser', trust: 'untrusted' };
+      const e = nx(ready.state, 'inference.reported', 2 + i, { actor: HUMAN, payload: { revision: 1, record } });
+      expect(ProjectViewEventSchema.safeParse(e).success).toBe(true);
+      expect(checkEventAuthority(e).ok).toBe(true);
+      const r = applyEvent(ready.state, e);
+      expect(r.outcome).toBe('ignored');
+      expect(r.state.snapshot.tasks['t1']).toEqual(ready.state.snapshot.tasks['t1']);
+      expect(ProjectViewSnapshotSchema.safeParse(r.state.snapshot).success).toBe(true);
+    }
+  });
+});
+
 describe('reducers', () => {
   it('reducers are pure and deduplicate by event ID', () => {
     const start = base();

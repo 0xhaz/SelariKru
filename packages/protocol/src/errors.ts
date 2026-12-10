@@ -54,10 +54,6 @@ export const ERROR_CODES = [
   'credential_in_input', 'step_not_available', 'onboarding_not_found', 'onboarding_cancelled', 'onboarding_not_activated', 'template_not_supported', 'pilot_criteria_fixed', 'criteria_not_covered', 'roles_not_covered', 'role_has_many_tasks', 'model_over_run_budget', 'plan_over_run_budget', 'project_already_started', 'second_repository_refused', 'readiness_failed', 'already_activated', 'not_ready', 'restricted_stays_on_device', 'route_not_recorded', 'outside_recorded_limits',
   /** Settings and run controls: the run is closed or being cancelled, no such worker, a path outside the plan, a resume the run cannot take yet, nothing to record a change against. */
   'run_closed', 'runner_not_found', 'outside_plan_scope', 'resume_refused', 'no_run', 'path_not_allowed',
-  /** Route policy: a cloud-capable mode asked for a task whose data is restricted or secret. It stays on the device until a reclassification decision lowers the label. */
-  'route_locked_restricted',
-  /** A route record replayed with the same request id but a different body. The first record stands. */
-  'replay_mismatch',
   /** The database aborted the transaction to break a deadlock or a serialization conflict. Nothing was recorded; the same request may be sent again. */
   'transaction_conflict',
   /** Project Brain: no such source, revision or conflict; a source already revoked; a conflict already settled; a manifest from work whose data stays on the device. */
@@ -75,19 +71,10 @@ export const ERROR_CODES = [
   'product_record_not_found', 'product_citation_invalid', 'product_requirement_unknown', 'product_not_merged', 'product_needs_run', 'product_proposal_restricted', 'product_requirement_mismatch', 'product_proposal_not_found',
   /** Checkpoint continuation: a handover refused (the reason is in details), a checkpoint refused or changed since it was checked, restricted work's checkpoint, no such handover. */
   'handover_refused', 'handover_task_blocked', 'checkpoint_refused', 'checkpoint_tampered', 'checkpoint_restricted', 'handover_not_found', 'no_checkpoint',
-  /** A task's agent context: its spec cannot be read, so nothing is given to an agent. */
-  'task_spec_unreadable',
-  /** A cloud context asked for a task whose route keeps its AI steps on the device. */
-  'context_destination_refused',
-  /** Browser agent output (H5): output from a call that read restricted data, or whose context the server cannot vouch for; a context id already used; output with no
-   * route record of its call. */
-  'proposal_from_restricted_call', 'proposal_from_restricted_context', 'context_id_reused', 'route_record_missing',
   /** H11: a worker name that cannot be used. */
   'name_empty', 'name_too_long', 'name_invalid', 'name_secret', 'name_taken',
-  // H11 fix round 1: a Project Manager delegation bound to its call, and a worker role from the project's roles.
-  'delegation_output_mismatch', 'plan_revision_changed', 'route_record_used', 'role_unknown', 'role_pm_taken', 'pm_plan_refused', 'plan_output_mismatch',
-  // H12: AI step checkpoints.
-  'checkpoint_secret', 'checkpoint_project_mismatch', 'checkpoint_not_found', 'checkpoint_closed', 'escalation_refused', 'checkpoint_claimed', 'checkpoint_deleted',
+  // H11 fix round 1: a worker role from the project's roles; a Project Manager plan the server's review refuses.
+  'role_unknown', 'role_pm_taken', 'pm_plan_refused',
   'internal_error',
 ] as const;
 export const ErrorCodeSchema = z.enum(ERROR_CODES);
