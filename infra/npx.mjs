@@ -2,8 +2,9 @@
 // One line from any terminal: `npx github:0xhaz/SelariKru`. Node built-ins only, because npx runs this file before anything is installed.
 //   1. Clones SelariKru into ./SelariKru, or reuses that folder, or the current folder when it is already a SelariKru checkout.
 //   2. Runs `pnpm install`.
-//   3. On the first run only, writes the two git-ignored env files: it asks for your Firebase web config (pasted as one block from the console), and
-//      sets up a local Feedback Board project for the team to build (a git checkout under .local/, with GitHub off).
+//   3. On the first run only, writes the two git-ignored env files: it optionally asks for a Firebase web config (pasted as one block from the console;
+//      only needed to sign in against a real Firebase project, since local runs use the Auth Emulator), and sets up a local Feedback Board project for
+//      the team to build (a git checkout under .local/, with GitHub off).
 //   4. Hands over to `pnpm start` (infra/start.mjs), which checks the machine, starts everything and opens Chrome.
 // Usage: npx github:0xhaz/SelariKru [folder] [--check]. --check is passed to pnpm start (checks only, nothing starts).
 // SELARIKRU_CLONE_URL overrides the repository to clone (used to test this file against a local checkout).
@@ -107,10 +108,9 @@ if (!existsSync(webEnvFile) || !existsSync(envFile)) {
   console.log('\n[selarikru] First run: a little setup. What you enter is written only to git-ignored files on this machine.\n');
 
   if (!existsSync(webEnvFile)) {
-    console.log('SelariKru calls Firebase AI Logic from your browser, so it needs your own Firebase web app.');
-    console.log('In the Firebase console, open Project settings › General › Your apps, and copy the firebaseConfig object.');
-    console.log('(Turn on AI Logic and App Check for that project first; TESTING.md › "Your own Firebase project" shows how.)');
-    console.log('No Firebase project yet? Press Enter to skip: SelariKru still starts, and only the AI calls wait until you add the config.\n');
+    console.log('Local runs sign in through the Firebase Auth Emulator, so no Firebase project is needed. Press Enter to skip this step.');
+    console.log('A Firebase web config is only needed to sign in against a real Firebase project. To use one, open Project settings › General ›');
+    console.log('Your apps in the Firebase console, and copy the firebaseConfig object.\n');
     let parsed = null;
     for (let attempt = 0; attempt < 2; attempt++) {
       console.log('Paste it here, then press Enter on an empty line (or just Enter to skip):');
@@ -132,17 +132,10 @@ if (!existsSync(webEnvFile) || !existsSync(envFile)) {
       rl.close();
       fail('No complete Firebase config. Fill in apps/control-web/.env.local by hand (see apps/control-web/.env.example), or run this again and press Enter to skip.');
     }
-    let siteKey = '';
-    if (parsed) {
-      console.log('\nYour App Check reCAPTCHA Enterprise site key (App Check › Apps in the Firebase console).');
-      siteKey = ((await nextLine('Site key, or Enter to skip (without it, every cloud AI call fails while App Check is enforced): ')) ?? '').trim();
-    } else {
-      console.log('Skipped. To turn on the AI calls later, add your Firebase web config to apps/control-web/.env.local (see TESTING.md) and restart.');
-    }
+    if (!parsed) console.log('Skipped: local runs use the Auth Emulator.');
     writePrivate(webEnvFile, [
       '# Written by npx github:0xhaz/SelariKru on first run. Git-ignored; never commit it.',
-      ...(parsed ? Object.entries(parsed.values).map(([k, v]) => `${k}=${v}`) : ['# No Firebase web config yet: the VITE_FIREBASE_* values from apps/control-web/.env.example go here.']),
-      `VITE_RECAPTCHA_SITE_KEY=${siteKey}`,
+      ...(parsed ? Object.entries(parsed.values).map(([k, v]) => `${k}=${v}`) : ['# No Firebase web config: local runs use the Auth Emulator. To sign in against a real Firebase project, put the VITE_FIREBASE_* values from apps/control-web/.env.example here.']),
       'VITE_API_BASE_URL=http://127.0.0.1:8787',
       'VITE_AUTH_EMULATOR_URL=http://127.0.0.1:9099',
       `VITE_DEFAULT_PROJECT_ID=${PROJECT_ID}`,
@@ -168,7 +161,8 @@ if (!existsSync(webEnvFile) || !existsSync(envFile)) {
     }
     writePrivate(envFile, [
       '# Written by npx github:0xhaz/SelariKru on first run. Git-ignored; never commit it. .env.example lists every setting.',
-      '# The owner account lives only in the local Auth Emulator.',
+      '# The owner account lives only in the local Auth Emulator, under the offline project demo-selarikru: no Firebase project is needed.',
+      '# Set FIREBASE_PROJECT_ID to use another emulator project ID.',
       'SELARIKRU_OWNER_UID=local-owner',
       '# The project the team builds: a local Feedback Board checkout. GitHub is off, so verified changes stay local.',
       '# To get draft pull requests, point these at your own repository and set SELARIKRU_GITHUB_ENABLED=1 (see TESTING.md).',

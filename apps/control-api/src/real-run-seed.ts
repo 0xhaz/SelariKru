@@ -10,7 +10,7 @@ try {
   const cfg = readRealRunConfig(process.env);
   const host = assertEmulatorHost(process.env);
   const account = realOwnerAccount(process.env);
-  await ensureEmulatorAccount(host, process.env['FIREBASE_PROJECT_ID'] ?? 'selarikru', account);
+  await ensureEmulatorAccount(host, process.env['FIREBASE_PROJECT_ID'] ?? 'demo-selarikru', account);
   console.log(`emulator owner account ready: ${account.email} (uid ${account.uid})`);
   const { db, close } = createDb(url, { max: 1 });
   const { created } = await seedRealRun(db, cfg);

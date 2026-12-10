@@ -14,7 +14,7 @@ const fromEnv = firebaseConfigFromEnv({
   VITE_FIREBASE_MESSAGING_SENDER_ID: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID as string | undefined,
   VITE_FIREBASE_APP_ID: import.meta.env.VITE_FIREBASE_APP_ID as string | undefined,
 });
-const DEV_PLACEHOLDER = { apiKey: 'dev-placeholder-not-a-key', authDomain: 'localhost', projectId: 'selarikru', storageBucket: '', messagingSenderId: '', appId: 'dev-placeholder' };
+const DEV_PLACEHOLDER = { apiKey: 'dev-placeholder-not-a-key', authDomain: 'localhost', projectId: 'demo-selarikru', storageBucket: '', messagingSenderId: '', appId: 'dev-placeholder' };
 
 export const firebaseConfigured = fromEnv !== null;
 export const app: FirebaseApp = initializeApp(fromEnv ?? (import.meta.env.DEV ? DEV_PLACEHOLDER : (() => { throw new Error('The Firebase web config is missing: set the VITE_FIREBASE_* variables listed in .env.example.'); })()));

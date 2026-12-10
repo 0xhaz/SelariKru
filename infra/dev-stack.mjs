@@ -21,7 +21,8 @@ if (missing.length > 0) {
 const authPort = env.SELARIKRU_AUTH_EMULATOR_PORT ?? '9099';
 const dev = {
   DATABASE_URL: 'postgres://selarikru_test:selarikru_test@127.0.0.1:54329/selarikru_test',
-  FIREBASE_PROJECT_ID: 'selarikru',
+  // A local project ID for the Auth Emulator: no real Firebase project is needed. The `demo-` prefix keeps the Firebase CLI fully offline.
+  FIREBASE_PROJECT_ID: 'demo-selarikru',
   FIREBASE_AUTH_EMULATOR_HOST: `127.0.0.1:${authPort}`,
   SELARIKRU_MODE: 'local',
   SELARIKRU_API_HOST: '127.0.0.1',

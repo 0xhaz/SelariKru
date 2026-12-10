@@ -7,7 +7,7 @@
 // Optional settings, in the environment or the git-ignored .env:
 //   SELARIKRU_RUNNER_REPOS   project=path pairs for the runner, comma-separated (proj_a=/abs/path,proj_b=/abs/path). The runner also reads its own config.json.
 //   SELARIKRU_RUNNER_SLOTS   how many tasks the runner works on at once (default 2)
-//   SELARIKRU_BROWSER        the browser app to open (macOS default: Google Chrome when installed, for Gemini Nano)
+//   SELARIKRU_BROWSER        the browser app to open (macOS default: Google Chrome when installed)
 //   SELARIKRU_NO_OPEN=1      do not open a browser
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -52,10 +52,10 @@ check(ok('docker', ['info']), 'Docker is running', 'Start Docker Desktop (Postgr
 check(ok('firebase', ['--version']), 'Firebase CLI', 'Install the Firebase CLI: `npm install -g firebase-tools` (it runs the local Auth Emulator).');
 check(existsSync('node_modules'), 'dependencies installed', 'Run `pnpm install` in this folder.');
 check(Boolean(process.env.SELARIKRU_OWNER_UID), '.env has SELARIKRU_OWNER_UID', 'Copy .env.example to .env and fill in the values it lists.');
-// Without the Firebase web config the app still starts (a dev placeholder stands in); only the AI calls need it.
+// The Firebase web config is optional: local runs sign in through the Auth Emulator (a dev placeholder config stands in). Only signing in against a real
+// Firebase project needs it.
 const firebaseConfigured = envFileHas('apps/control-web/.env.local', 'VITE_FIREBASE_API_KEY');
-console.log(`  ${firebaseConfigured ? 'ok  ' : 'note'} apps/control-web/.env.local has the Firebase web config${firebaseConfigured ? '' : ': not yet. SelariKru starts, but the AI calls need it. TESTING.md › "Your own Firebase project" shows how.'}`);
-if (firebaseConfigured && !envFileHas('apps/control-web/.env.local', 'VITE_RECAPTCHA_SITE_KEY')) console.log('  note apps/control-web/.env.local has no VITE_RECAPTCHA_SITE_KEY: App Check is off, so cloud AI calls fail while your project enforces it (calls on this device still work).');
+console.log(`  ${firebaseConfigured ? 'ok  ' : 'note'} apps/control-web/.env.local ${firebaseConfigured ? 'has a Firebase web config' : 'has no Firebase web config: fine, local sign-in uses the Auth Emulator'}`);
 const source = process.env.SELARIKRU_SOURCE_REPO;
 if (source) check(isAbsolute(source) && existsSync(join(source, '.git')), 'SELARIKRU_SOURCE_REPO is a git checkout', 'Set SELARIKRU_SOURCE_REPO in .env to the absolute path of the project checkout to build, or remove it.');
 let paired = existsSync(join(RUNNER_HOME, 'credentials.json'));
