@@ -91,7 +91,7 @@ export function registerProposalRoutes(app: FastifyInstance, ctx: AppContext): v
       if (!body.agentProposal) throw new AppError(422, 'invalid_request', 'a Project Manager plan names the call that produced it', { reason: 'agent_proposal_missing' });
       const rec = await agentOutputGuard(db, { tenantId: config.tenantId, projectId: run.projectId, taskId: body.agentProposal.taskId }, body.agentProposal.routeRecordId, 'pmPlan');
       if (rec.outputSha256 !== pmPlanHash(body.envelope.data)) throw new AppError(409, 'plan_output_mismatch', 'this is not the plan the Project Manager call produced, so it is not accepted');
-      const tasks = await derivePmPlanSpecs(db, { tenantId: config.tenantId, projectId: run.projectId, runId: run.runId, routeRecordId: body.agentProposal.routeRecordId, plan: body.envelope.data, settings, nanoBudgetChars: config.nanoInputBudgetChars });
+      const tasks = await derivePmPlanSpecs(db, { tenantId: config.tenantId, projectId: run.projectId, runId: run.runId, routeRecordId: body.agentProposal.routeRecordId, plan: body.envelope.data, settings });
       return reply.code(200).send({ expectedRevision: run.planRevision ?? 0, tasks, needsReview: false, droppedFields: [], issues: [] });
     }
     const r = reviewPlanProposal(body.envelope, cfg.data, {

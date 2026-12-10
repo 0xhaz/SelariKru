@@ -3,8 +3,8 @@ import {
   type RouteLock, type RoutePolicyMode, type RouteRecord, type TaskSpec,
 } from '@selarikru/domain';
 import { schema, type Executor } from '@selarikru/persistence';
-import { projectSourceReader, resolveSourcesWith } from '@selarikru/workflow';
-import { and, asc, desc, eq, inArray, isNotNull } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { inheritedTaskLabels, loadProjectLabelInputs, taskLockLabels } from './labels.ts';
 
 /**
  * Route policy per task, as the server holds and serves it (plan.md §4.1). The run default is the run setting `route_policy`, or else the choice recorded at onboarding
@@ -26,23 +26,6 @@ export function runRouteDefault(run: { setupSnapshot: Record<string, unknown> | 
   if (saved) return { value: mode(saved.desired), origin: 'setting', revision: saved.desiredRevision };
   const seeded = mode(run.setupSnapshot?.['inference']);
   return seeded ? { value: seeded, origin: 'onboarding', revision: 0 } : { value: null, origin: 'unset', revision: 0 };
-}
-
-/** The labels that decide a task's lock. An unreadable spec contributes `undefined`, which the fold reads as `secret`. */
-export const lockLabels = (projectLabel: unknown, spec: TaskSpec | null, brainLabels: readonly unknown[], inherited: readonly unknown[] = []): unknown[] => [projectLabel, spec ? spec.classification : undefined, ...brainLabels, ...inherited];
-
-/**
- * What each task inherits from its transitive predecessors and their contract artifacts, judged exactly as the claim judges it (`resolveSourcesWith`, fail closed): a
- * task downstream of a restricted one stays locked for routing, the base-file relay and accepting a proposal. The project is read once for all the given tasks, with
- * plain reads that lock nothing, and nothing is caught: a failed read fails the caller's request rather than leave its transaction aborted behind a guess.
- */
-export async function inheritedLabelsFor(db: Executor, tenantId: string, projectId: string, specs: readonly (TaskSpec | null)[]): Promise<Map<string, unknown[]>> {
-  const out = new Map<string, unknown[]>();
-  const known = specs.filter((s): s is TaskSpec => s !== null);
-  if (known.length === 0) return out;
-  const read = await projectSourceReader(db, { tenantId, projectId });
-  for (const spec of known) out.set(spec.taskId, [(await resolveSourcesWith(read, spec)).routeClassification]);
-  return out;
 }
 
 /** What the suggestion measures: the task's own words that a change proposal reads. Paths and file contents are not known here, and the reason says only this. */
@@ -71,7 +54,7 @@ export function taskRouteView(input: {
   /** From the task's predecessors (`inheritedLabels`). */
   readonly inherited?: readonly unknown[];
 }): TaskRouteView {
-  const lock = routeLockFor(lockLabels(input.projectLabel, input.spec, input.brainLabels, input.inherited ?? []));
+  const lock = routeLockFor(taskLockLabels(input.projectLabel, input.spec, input.brainLabels, input.inherited ?? []));
   const override = input.override?.value ?? null;
   const effective = effectiveRoutePolicy({ task: override, run: input.runDefault, lock });
   return {
@@ -99,28 +82,19 @@ export interface ProjectRouteInputs {
 
 /** Everything the project's task routes are built from, in a handful of reads. */
 export async function loadProjectRouteInputs(db: Executor, tenantId: string, projectId: string, taskIds?: readonly string[]): Promise<ProjectRouteInputs> {
-  const [project] = await db.select({ classification: schema.projects.classification }).from(schema.projects).where(and(eq(schema.projects.tenantId, tenantId), eq(schema.projects.projectId, projectId)));
+  const labels = await loadProjectLabelInputs(db, tenantId, projectId, taskIds);
   const runs = await db.select({ runId: schema.runs.runId, setupSnapshot: schema.runs.setupSnapshot }).from(schema.runs).where(and(eq(schema.runs.tenantId, tenantId), eq(schema.runs.projectId, projectId)));
   const saved = await db.select({ runId: schema.runSettings.runId, desired: schema.runSettings.desired, desiredRevision: schema.runSettings.desiredRevision }).from(schema.runSettings)
     .where(and(eq(schema.runSettings.tenantId, tenantId), eq(schema.runSettings.projectId, projectId), eq(schema.runSettings.field, 'route_policy')));
   const only = taskIds ? [...taskIds] : null;
   const overrides = await db.select({ taskId: schema.taskSettings.taskId, desired: schema.taskSettings.desired, desiredRevision: schema.taskSettings.desiredRevision }).from(schema.taskSettings)
     .where(and(eq(schema.taskSettings.tenantId, tenantId), eq(schema.taskSettings.projectId, projectId), eq(schema.taskSettings.field, 'route_override'), ...(only ? [inArray(schema.taskSettings.taskId, only)] : [])));
-  // The latest revision of every Brain source recorded for a task, and each task's latest route record: only for the tasks asked about, when given.
-  const bs = schema.brainSources;
-  const brain = await db.selectDistinctOn([bs.sourceId], { sourceId: bs.sourceId, taskId: bs.taskId, classification: bs.classification }).from(bs)
-    .where(and(eq(bs.tenantId, tenantId), eq(bs.projectId, projectId), only ? inArray(bs.taskId, only) : isNotNull(bs.taskId)))
-    .orderBy(bs.sourceId, desc(bs.revision));
+  // Each task's latest route record: only for the tasks asked about, when given.
   const cr = schema.clientReports;
   // Served by `client_reports_route_lookup` (project, kind, subject, created_at).
   const last = await db.selectDistinctOn([cr.subjectId], { reportId: cr.reportId, subjectId: cr.subjectId, payload: cr.payload, createdAt: cr.createdAt }).from(cr)
     .where(and(eq(cr.tenantId, tenantId), eq(cr.projectId, projectId), eq(cr.kind, 'route'), eq(cr.subjectKind, 'task'), ...(only ? [inArray(cr.subjectId, only)] : [])))
     .orderBy(cr.subjectId, desc(cr.createdAt), desc(cr.reportId));
-  const brainLabels = new Map<string, unknown[]>();
-  for (const b of brain) {
-    if (b.taskId === null) continue;
-    brainLabels.set(b.taskId, [...(brainLabels.get(b.taskId) ?? []), b.classification]);
-  }
   const lastObserved = new Map<string, RouteRecord>();
   for (const r of last) {
     const rec = routeRecordOf(r);
@@ -128,10 +102,10 @@ export async function loadProjectRouteInputs(db: Executor, tenantId: string, pro
   }
   return {
     // A project row that cannot be read locks every task: fails closed.
-    projectLabel: project?.classification,
+    projectLabel: labels.projectLabel,
     runDefaults: new Map(runs.map((r) => [r.runId, runRouteDefault(r, saved.find((s) => s.runId === r.runId))])),
     overrides: new Map(overrides.map((o) => [o.taskId, { value: mode(o.desired), revision: o.desiredRevision }])),
-    brainLabels,
+    brainLabels: labels.brainLabels,
     lastObserved,
   };
 }
@@ -146,12 +120,12 @@ export async function loadTaskRoute(db: Executor, tenantId: string, projectId: s
   const spec = parsed.success ? parsed.data : null;
   const inputs = await loadProjectRouteInputs(db, tenantId, projectId, [taskId]);
   const brainLabels = inputs.brainLabels.get(taskId) ?? [];
-  const inherited = (await inheritedLabelsFor(db, tenantId, projectId, [spec])).get(taskId) ?? [];
+  const inherited = (await inheritedTaskLabels(db, tenantId, projectId, [spec])).get(taskId) ?? [];
   const route = taskRouteView({
     spec, projectLabel: inputs.projectLabel, brainLabels, runDefault: inputs.runDefaults.get(row.runId)?.value ?? null, override: inputs.overrides.get(taskId),
     lastObserved: inputs.lastObserved.get(taskId) ?? null, nanoBudgetChars, inherited,
   });
-  const labels = lockLabels(inputs.projectLabel, spec, brainLabels, inherited);
+  const labels = taskLockLabels(inputs.projectLabel, spec, brainLabels, inherited);
   return { runId: row.runId, revision: row.revision, rowRevision: row.rowRevision, spec, lock: routeLockFor(labels), route, labels };
 }
 
@@ -161,22 +135,4 @@ export async function loadRouteHistory(db: Executor, tenantId: string, projectId
     .where(and(eq(schema.clientReports.tenantId, tenantId), eq(schema.clientReports.projectId, projectId), eq(schema.clientReports.kind, 'route'), eq(schema.clientReports.subjectKind, 'task'), eq(schema.clientReports.subjectId, taskId)))
     .orderBy(desc(schema.clientReports.createdAt), asc(schema.clientReports.reportId)).limit(limit);
   return rows.flatMap((r) => { const rec = routeRecordOf(r); return rec ? [rec] : []; });
-}
-
-/**
- * The lock on each of these tasks, from their current specs and labels. For the settings list: an override the lock overrides is shown as `locked`, so the list never
- * contradicts the task's route.
- */
-export async function taskRouteLocks(db: Executor, tenantId: string, projectId: string, taskIds: readonly string[]): Promise<Map<string, RouteLock | null>> {
-  const out = new Map<string, RouteLock | null>();
-  if (taskIds.length === 0) return out;
-  const ids = [...new Set(taskIds)];
-  const rows = await db.select({ taskId: schema.taskStatus.taskId, spec: schema.taskRevisions.spec }).from(schema.taskStatus)
-    .innerJoin(schema.taskRevisions, and(eq(schema.taskRevisions.tenantId, schema.taskStatus.tenantId), eq(schema.taskRevisions.projectId, schema.taskStatus.projectId), eq(schema.taskRevisions.taskId, schema.taskStatus.taskId), eq(schema.taskRevisions.revision, schema.taskStatus.currentRevision)))
-    .where(and(eq(schema.taskStatus.tenantId, tenantId), eq(schema.taskStatus.projectId, projectId), inArray(schema.taskStatus.taskId, ids)));
-  const inputs = await loadProjectRouteInputs(db, tenantId, projectId, ids);
-  const specs = new Map(ids.map((id) => { const parsed = TaskSpecSchema.safeParse(rows.find((r) => r.taskId === id)?.spec); return [id, parsed.success ? parsed.data : null] as const; }));
-  const inherited = await inheritedLabelsFor(db, tenantId, projectId, [...specs.values()]);
-  for (const id of ids) out.set(id, routeLockFor(lockLabels(inputs.projectLabel, specs.get(id) ?? null, inputs.brainLabels.get(id) ?? [], inherited.get(id) ?? [])));
-  return out;
 }

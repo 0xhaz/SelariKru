@@ -17,7 +17,8 @@ import { AppError, invalidRequest, staleRevision } from './errors.ts';
 import { assertRunAllowed, onboardingPlanSettings, recordedBudgetCeiling } from './routes-onboarding.ts';
 import { assignmentState, boundedAutonomy, bumpConfigRevision, eventRunFor, loadSettingsView } from './settings.ts';
 import { agentOutputGuard } from './agent-output-guard.ts';
-import { inheritedLabelsFor, loadProjectRouteInputs, loadRouteHistory, loadTaskRoute, taskRouteView } from './route-policy.ts';
+import { inheritedTaskLabels } from './labels.ts';
+import { loadProjectRouteInputs, loadRouteHistory, loadTaskRoute, taskRouteView } from './route-policy.ts';
 import { skillRunnerWaits } from './skills.ts';
 import { serveBundle } from './brain.ts';
 import {
@@ -284,7 +285,7 @@ export function registerOwnerRoutes(app: FastifyInstance, ctx: AppContext): void
       // H12 step 0: a Project Manager plan's specs, derived here under the scheduler lock and the run row, from the task routes and locks as they are now.
       if (body.agentProposal?.stepKind === 'pmPlan') {
         const planSettings = ctx.planConfig?.(projectId) ?? await onboardingPlanSettings(tx, config.tenantId, projectId, ctx.policy, config.caps.attemptTimeoutSeconds);
-        const derived = await derivePmPlanSpecs(tx, { tenantId: config.tenantId, projectId, runId: run.runId, routeRecordId: body.agentProposal.routeRecordId, plan: body.pmPlan, settings: planSettings, nanoBudgetChars: config.nanoInputBudgetChars });
+        const derived = await derivePmPlanSpecs(tx, { tenantId: config.tenantId, projectId, runId: run.runId, routeRecordId: body.agentProposal.routeRecordId, plan: body.pmPlan, settings: planSettings });
         if (canonicalJson(derived) !== canonicalJson(body.tasks)) throw new AppError(409, 'plan_output_mismatch', 'these task specs are not the ones the server derives from the Project Manager\'s plan, so they are not accepted');
       }
       // The owner narrowed this run's approved paths: a plan cannot bring one back. Refused here, naming the path, rather than blocked later at claim.
@@ -899,7 +900,7 @@ export function registerOwnerRoutes(app: FastifyInstance, ctx: AppContext): void
 
         const specOf = (taskId: string, revision: number) => revisions.find((r) => r.taskId === taskId && r.revision === revision);
         // What each task inherits from its predecessors, as the claim judges it: a task downstream of restricted work shows the same lock it routes by.
-        const inheritedByTask = await inheritedLabelsFor(tx, config.tenantId, projectId, statuses.map((s) => { const parsed = TaskSpecSchema.safeParse(specOf(s.taskId, s.currentRevision)?.spec); return parsed.success ? parsed.data : null; }));
+        const inheritedByTask = await inheritedTaskLabels(tx, config.tenantId, projectId, statuses.map((s) => { const parsed = TaskSpecSchema.safeParse(specOf(s.taskId, s.currentRevision)?.spec); return parsed.success ? parsed.data : null; }));
         // Derived on read, never recorded: tasks waiting for a runner that can deliver their knowledge packs.
         const skillWaits = await skillRunnerWaits(tx, config.tenantId, projectId, statuses.map((s) => ({ taskId: s.taskId, status: s.status, spec: specOf(s.taskId, s.currentRevision)?.spec })), at);
         // What a budget stop left undelivered, so the owner can read it before accepting. A spec that no longer parses leaves it null: unknown, never empty.

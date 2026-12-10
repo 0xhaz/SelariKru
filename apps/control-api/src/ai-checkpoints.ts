@@ -5,7 +5,8 @@ import { randomBytes } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { AppContext } from './app.ts';
 import { AppError } from './errors.ts';
-import { loadTaskRoute, taskRouteLocks } from './route-policy.ts';
+import { taskLabelLocks } from './labels.ts';
+import { loadTaskRoute } from './route-policy.ts';
 import { ownerOf, parseBody } from './routes-owner.ts';
 import { requireProject } from './store.ts';
 
@@ -70,7 +71,7 @@ export function registerAiCheckpointRoutes(app: FastifyInstance, ctx: AppContext
       .orderBy(desc(schema.aiCheckpoints.updatedAt)).limit(LIST_LIMIT);
     // Fix round 1 (I4): judged again by each task's lock now (computed as every route read computes it): a checkpoint stored while its task was internal is
     // withheld once the task reads restricted data, so it never reaches a browser that would send it to the cloud.
-    const locks = await taskRouteLocks(db, tenantId, projectId, rows.map((r) => r.taskId));
+    const locks = await taskLabelLocks(db, tenantId, projectId, rows.map((r) => r.taskId));
     // Fix round 2 (N5): only a task the lock read knows, with no lock. An unknown task is withheld, never read as unlocked.
     return { checkpoints: rows.filter((r) => locks.has(r.taskId) && locks.get(r.taskId) === null).map(bodyOf) };
   });

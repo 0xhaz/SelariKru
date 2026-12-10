@@ -13,7 +13,8 @@ import type { AppContext } from './app.ts';
 import { AppError, staleRevision } from './errors.ts';
 import { recordedBudgetCeiling } from './routes-onboarding.ts';
 import { parseBody } from './routes-owner.ts';
-import { loadTaskRoute, taskRouteLocks } from './route-policy.ts';
+import { taskLabelLocks } from './labels.ts';
+import { loadTaskRoute } from './route-policy.ts';
 import { bumpStatus, fingerprint, idempotent, newId, requireProject, requireRun, writeEvent } from './store.ts';
 
 /**
@@ -634,7 +635,7 @@ export async function loadSettingsView(tx: Executor, tenantId: string, projectId
   const runRows = await tx.select().from(schema.runSettings).where(and(eq(schema.runSettings.tenantId, tenantId), eq(schema.runSettings.projectId, projectId))).orderBy(asc(schema.runSettings.runId), asc(schema.runSettings.field));
   const runnerRows = await tx.select().from(schema.runnerSettings).where(eq(schema.runnerSettings.tenantId, tenantId)).orderBy(asc(schema.runnerSettings.runnerId), asc(schema.runnerSettings.field));
   const taskRows = await tx.select().from(schema.taskSettings).where(and(eq(schema.taskSettings.tenantId, tenantId), eq(schema.taskSettings.projectId, projectId))).orderBy(asc(schema.taskSettings.taskId), asc(schema.taskSettings.field));
-  const locks = await taskRouteLocks(tx, tenantId, projectId, taskRows.map((r) => r.taskId));
+  const locks = await taskLabelLocks(tx, tenantId, projectId, taskRows.map((r) => r.taskId));
   const ofRunner = (runnerId: string): Pending => {
     const r = recentRows.find((x) => x.runnerId === runnerId);
     return !r ? { state: 'waiting_for_runner' } : r.ack === null ? { state: 'waiting_for_runner_update', waitingOn: [runnerId] } : { state: 'applying' };
